@@ -10697,7 +10697,7 @@ class _CaptureRawPeerMiddleware:
         environ["jarvis.raw_remote_addr"] = environ.get("REMOTE_ADDR", "")
         return self.wsgi_app(environ, start_response)
 
-VERSION = "11.0"
+VERSION = "11.0.1"
 app = Flask(__name__)
 wa_app = Flask("whatsapp_app")
 app.wsgi_app = _CaptureRawPeerMiddleware(

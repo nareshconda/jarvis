@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="io.github.nareshconda.jarvis" android:versionCode="1100" android:versionName="11.0.0">
+    package="io.github.nareshconda.jarvis" android:versionCode="1101" android:versionName="11.0.1">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="34" />
 
     <uses-permission android:name="android.permission.INTERNET" />

@@ -5,6 +5,14 @@ everything together. Your PCs and Mac run the models. You talk to it from a brow
 
 ![Jarvis in a browser and on a phone](docs/img/jarvis.webp)
 
+**On Android:** the home screen with your machines' status, and the voice window over it.
+
+<p align="center"><img src="docs/img/phone.webp" alt="Left: the Jarvis home screen on Android, with a clock, status lights for each machine, an Ask Jarvis bar and apps in one colour. Right: the voice window after switching on a light, with a card to switch it off again" width="70%"></p>
+
+**On a PC:** the app with all its pages, and the small voice window that opens over whatever you are doing.
+
+![The desktop app on its home page. At the top right the small voice window says that the desk lamp is on](docs/img/desktop.webp)
+
 ## What is in here
 
 | Folder | What it is |

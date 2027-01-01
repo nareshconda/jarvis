@@ -3,7 +3,7 @@ import ipaddress
 import re
 from urllib.parse import urlsplit
 
-VERSION = "11.0.0"
+VERSION = "11.0.1"
 WIDTH, HEIGHT, MOST = 460, 196, 240          # the small window, and how much it may grow for cards
 GAP = 10
 
