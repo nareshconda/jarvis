@@ -86,6 +86,6 @@ jobs:
       with: {path: files, merge-multiple: true}
     - run: |
         cd files && sha256sum * > SHA256SUMS
-        gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "Jarvis $GITHUB_REF_NAME" --notes "The Windows and Mac apps are beta. SHA256SUMS has the fingerprint of each file." *
+        gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "Jarvis $GITHUB_REF_NAME" --notes "The Windows app is beta. SHA256SUMS has the fingerprint of each file." *
       env:
         GH_TOKEN: ${{ github.token }}
