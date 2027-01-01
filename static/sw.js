@@ -1,4 +1,4 @@
-const CACHE = 'jarvis-v1';                 // bump this string to push an update
+const CACHE = 'jarvis-v2';                 // bump this string to push an update
 const PRECACHE = ['/static/icons/icon-192.png', '/static/icons/icon-512.png'];
 
 self.addEventListener('install', e => {
