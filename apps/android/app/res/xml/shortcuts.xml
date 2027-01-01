@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="settings" android:enabled="true" android:shortcutShortLabel="@string/sc_settings">
+        <intent android:action="android.intent.action.APPLICATION_PREFERENCES"
+            android:targetPackage="io.github.nareshconda.jarvis" android:targetClass="io.github.nareshconda.jarvis.SettingsActivity" />
+    </shortcut>
+</shortcuts>

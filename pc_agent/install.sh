@@ -6,8 +6,8 @@ TOKEN="${1:-}"
 [ -n "$TOKEN" ] || { echo "usage: $0 <AGENT_TOKEN from the server's .env>"; exit 1; }
 DIR="$HOME/.local/share/jarvis-agent"
 mkdir -p "$DIR" "$HOME/.config/systemd/user" "$HOME/.config/jarvis"
-cp "$(dirname "$0")/jarvis_pc_agent.py" "$DIR/"
-python3 -m pip install --user --break-system-packages flask >/dev/null 2>&1 || python3 -m pip install --user flask
+cp "$(dirname "$0")/jarvis_pc_agent.py" "$(dirname "$0")/pc_screens.py" "$DIR/"
+python3 -m pip install --user --break-system-packages flask pillow >/dev/null 2>&1 || python3 -m pip install --user flask pillow
 umask 077
 cat > "$HOME/.config/jarvis/agent.env" <<ENV
 AGENT_TOKEN=$TOKEN

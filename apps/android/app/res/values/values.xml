@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#071219</color>
+    <string name="sc_settings">Settings</string>
+    <string name="live_about">Moves only while you can see it.</string>
+    <string name="eyes">Jarvis screen look</string>
+    <string name="eyes_about">Takes one picture of the screen when you ask Jarvis what is on it, and sends it to your own Jarvis. It cannot read your typing, tap anything, or look by itself.</string>
+    <string name="hands">Jarvis phone control</string>
+    <string name="hands_about">Lets your own Jarvis type and tap in the apps you choose, only when you ask it to do something. You see every step and can press Stop. It asks before it sends, buys, shares or deletes anything, and never touches banks, payments, passwords or the phone\'s settings.</string>
+    <style name="App" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:colorAccent">#00D2FF</item>
+    </style>
+    <!-- See-through, so the small box can sit over whatever you were doing. The full page paints its own background. -->
+    <style name="App.Main" parent="App">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">#00000000</item>
+    </style>
+    <!-- The phone's wallpaper lies behind the home screen. The screen paints over it, more or less darkly. -->
+    <style name="App.Home" parent="App">
+        <item name="android:windowShowWallpaper">true</item>
+        <item name="android:windowBackground">#00000000</item>
+    </style>
+    <!-- Only a question, over whatever app asked it. -->
+    <style name="App.Ask" parent="App">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">#00000000</item>
+        <item name="android:statusBarColor">#00000000</item>
+        <item name="android:navigationBarColor">#00000000</item>
+    </style>
+</resources>

@@ -1,0 +1,9 @@
+mlx-whisper
+sherpa-onnx
+soundfile
+numpy
+opencv-python-headless
+pillow
+pyobjc-framework-Vision
+pyobjc-framework-Quartz
+# Optional and better at telling voices apart: pyannote community-1, in a .venv-pya of its own. You accept its terms on Hugging Face yourself.

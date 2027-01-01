@@ -1,0 +1,64 @@
+# Jarvis on a single-node Kubernetes such as k3s. See README.md in this folder.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: jarvis
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: jarvis
+  namespace: jarvis
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jarvis
+  namespace: jarvis
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate                 # one database, so never two at once
+  selector:
+    matchLabels:
+      app: jarvis
+  template:
+    metadata:
+      labels:
+        app: jarvis
+    spec:
+      serviceAccountName: jarvis
+      hostNetwork: true            # to ping your PCs and send Wake-on-LAN
+      dnsPolicy: ClusterFirstWithHostNet
+      containers:
+      - name: jarvis
+        image: localhost:5000/jarvis:latest
+        imagePullPolicy: Always
+        readinessProbe:
+          httpGet: {path: /health, port: 5006}
+          initialDelaySeconds: 20
+        volumeMounts:
+        - {name: env, mountPath: /app/.env, subPath: .env, readOnly: true}
+        - {name: config, mountPath: /app/config, readOnly: true}
+        - {name: data, mountPath: /app/data}
+        resources:
+          requests: {memory: 512Mi, cpu: 250m}
+          limits: {memory: 3Gi, cpu: "2"}
+      volumes:
+      - name: env
+        secret: {secretName: jarvis-env}
+      - name: config
+        hostPath: {path: /CHANGE/ME/jarvis/config, type: Directory}
+      - name: data
+        hostPath: {path: /CHANGE/ME/jarvis/data, type: DirectoryOrCreate}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jarvis
+  namespace: jarvis
+spec:
+  selector:
+    app: jarvis
+  ports:
+  - {name: http, port: 80, targetPort: 5006}

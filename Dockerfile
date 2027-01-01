@@ -1,21 +1,17 @@
-FROM python:3.11-slim
+FROM python:3.13-slim
 
 WORKDIR /app
 
-# portaudio/alsa: voice loop · ffmpeg: audio+video · ping/ssh: device checks
-# plocate: file search · ngrok: optional WhatsApp tunnel
+# ffmpeg: sound and video, ping/ssh: your PCs, plocate: file search, tesseract: text in scans
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        build-essential ffmpeg curl git iputils-ping openssh-client plocate \
-        portaudio19-dev libasound2-dev libportaudiocpp0 ca-certificates gnupg \
-    && curl -fsSL https://ngrok-agent.s3.amazonaws.com/ngrok.asc > /etc/apt/trusted.gpg.d/ngrok.asc \
-    && echo "deb https://ngrok-agent.s3.amazonaws.com buster main" > /etc/apt/sources.list.d/ngrok.list \
-    && apt-get update && apt-get install -y --no-install-recommends ngrok \
+        ffmpeg curl iputils-ping openssh-client plocate tesseract-ocr ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
+COPY server/ server/
 
-EXPOSE 5006 5446 5010
-CMD ["python", "jarvis_server.py"]
+EXPOSE 5006 5446
+HEALTHCHECK --interval=60s --timeout=5s --start-period=60s CMD curl -fsS "http://127.0.0.1:${JARVIS_HTTP_PORT:-5006}/health" || exit 1
+CMD ["python", "-u", "server/jarvis_server.py"]

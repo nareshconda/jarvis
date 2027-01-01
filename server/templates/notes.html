@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Notes | Jarvis</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#071016">
+<link rel="icon" href="{{ ingress_path }}/static/images/home.png">
+<style>
+/* Jarvis chat. Only the chat page uses this file; common_jarvis.css and the other pages are untouched. */
+:root {
+  color-scheme: dark;
+  --bg: #071016;
+  --panel: #0b171f;
+  --raised: #12222c;
+  --hover: #182c38;
+  --line: #1b313d;
+  --text: #dfeaef;
+  --soft: #a9bec8;
+  --muted: #7d95a1;
+  --cyan: #00d2ff;
+  --green: #00ff6a;
+  --amber: #ffc247;
+  --red: #ff7a7a;
+  --mine: #11333f;
+  --column: 760px;
+  --app-h: 100dvh;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Code", Menlo, Consolas, monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); }
+body {
+  color: var(--text);
+  font: 400 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; cursor: pointer; touch-action: manipulation; }
+button:disabled { cursor: default; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+a { color: var(--cyan); }
+* { scrollbar-width: thin; scrollbar-color: #24404e transparent; }
+
+.ico { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ico.s { width: 16px; height: 16px; }
+
+.iconbtn {
+  display: inline-grid; place-items: center; flex: none;
+  width: 40px; height: 40px; border-radius: 10px; color: var(--soft);
+}
+.iconbtn.sm { width: 32px; height: 32px; border-radius: 8px; }
+
+/* The Jarvis mark. Each image holds the outer rings on the left and the core on the right,
+   so the rings can turn while the core stays still. */
+.mark { position: relative; display: block; width: 34px; height: 34px; flex: none; }
+.mark i { position: absolute; inset: 0; background: url("{{ ingress_path }}/static/jarvis_mark_small.webp") 0 0 / 200% 100% no-repeat; }
+.mark i + i { background-position: 100% 0; }
+.mark.big { width: min(210px, 30dvh); height: min(210px, 30dvh); }
+.mark.big i { background-image: url("{{ ingress_path }}/static/jarvis_mark_large.webp"); }
+.mark.big i:first-child { animation: settle 1.4s cubic-bezier(.15, .8, .25, 1); }
+.mark.busy i:first-child { animation: turn 2.4s linear infinite; }
+.mark.busy i + i { animation: breathe 2.4s ease-in-out infinite; }
+@keyframes settle { from { transform: rotate(-140deg); opacity: 0; } }
+@keyframes turn { to { transform: rotate(360deg); } }
+@keyframes breathe { 50% { opacity: .6; } }
+
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: #4a606c; }
+.dot.on { background: var(--green); }
+.dot.off { background: var(--red); }
+
+/* ---------------------------------------------------------------- frame */
+#app { display: flex; height: var(--app-h); }
+
+#side {
+  width: 276px; flex: none; display: flex; flex-direction: column;
+  background: var(--panel); border-right: 1px solid var(--line);
+  padding-top: env(safe-area-inset-top); padding-left: env(safe-area-inset-left);
+}
+.side-top { display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 8px 0 12px; }
+.side-top .logo { flex: 1; display: flex; align-items: center; gap: 10px; min-width: 0; height: 44px; text-align: left; border-radius: 10px; }
+.side-top strong { flex: 1; font-size: 17px; font-weight: 600; letter-spacing: .01em; }
+.side-new {
+  display: flex; align-items: center; gap: 10px; margin: 4px 10px 8px; padding: 0 12px; height: 42px;
+  border-radius: 10px; background: var(--raised); font-weight: 500;
+}
+.side-new .ico { color: var(--cyan); }
+.side-find { position: relative; margin: 0 10px 6px; color: var(--muted); }
+.side-find .ico { position: absolute; left: 12px; top: 10px; pointer-events: none; }
+.side-find input {
+  width: 100%; height: 36px; padding: 0 10px 0 36px; font-size: 14px;
+  background: transparent; border: 1px solid var(--line); border-radius: 10px; color: var(--text);
+}
+.side-find input::placeholder { color: var(--muted); }
+.side-find input:focus { outline: none; border-color: var(--cyan); }
+
+#chatList { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 8px 12px; overscroll-behavior: contain; }
+#chatList h2 { margin: 14px 8px 4px; font-size: 13px; font-weight: 500; color: var(--muted); }
+#chatList p { margin: 12px 8px; font-size: 14px; color: var(--muted); }
+.chat { position: relative; display: flex; align-items: center; border-radius: 9px; }
+.chat-open {
+  flex: 1; min-width: 0; padding: 9px 4px 9px 10px; text-align: left; font-size: 14px; color: var(--soft);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-radius: 9px;
+}
+.chat.current { background: var(--raised); }
+.chat.current .chat-open { color: var(--text); font-weight: 500; }
+.chat .iconbtn { opacity: 0; margin-right: 3px; }
+.chat.current .iconbtn, .chat:focus-within .iconbtn { opacity: 1; }
+
+.apps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 8px; border-top: 1px solid var(--line); }
+.apps button {
+  display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 9px 2px 7px;
+  border-radius: 9px; font-size: 12px; letter-spacing: -.005em; white-space: nowrap; color: var(--soft);
+}
+.who {
+  display: flex; align-items: center; gap: 8px; padding: 4px 8px calc(6px + env(safe-area-inset-bottom)) 16px;
+  border-top: 1px solid var(--line); font-size: 14px; min-height: 48px;
+}
+.who span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#shade { display: none; }
+
+#main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); }
+.bar { display: flex; align-items: center; gap: 2px; height: 56px; flex: none; padding: 0 10px; }
+#title {
+  display: flex; align-items: center; gap: 5px; min-width: 0; height: 40px; padding: 0 10px;
+  border-radius: 10px; font-size: 16px; font-weight: 600; text-align: left;
+}
+#title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#title .ico { color: var(--muted); }
+#title.plain { pointer-events: none; }
+#title.plain .ico { display: none; }
+.bar .gap { flex: 1; }
+body.scrolled .bar { box-shadow: 0 1px 0 var(--line); }
+
+/* ---------------------------------------------------------------- conversation */
+#scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+#thread { max-width: calc(var(--column) + 40px); margin: 0 auto; padding: 12px 20px 28px; }
+.older { display: block; margin: 0 auto 20px; padding: 8px 14px; border-radius: 9px; font-size: 14px; color: var(--soft); }
+.msg { margin-bottom: 26px; }
+
+.msg.mine { display: flex; flex-direction: column; align-items: flex-end; }
+.bubble {
+  max-width: min(85%, 600px); padding: 10px 16px; border-radius: 18px 18px 5px 18px; background: var(--mine);
+  font-size: 16px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.sent-files { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-bottom: 6px; max-width: 85%; }
+.sent-files img { max-width: 200px; max-height: 200px; border-radius: 12px; display: block; }
+.sent-files span {
+  display: inline-flex; align-items: center; gap: 7px; padding: 7px 11px; font-size: 13px; max-width: 100%;
+  border-radius: 10px; background: var(--raised); color: var(--soft); overflow-wrap: anywhere;
+}
+
+.body { font-size: 16px; line-height: 1.62; overflow-wrap: anywhere; }
+.body > :first-child, .body .md > :first-child { margin-top: 0; }
+.body p { margin: 0 0 6px; }
+.body.live p { margin-bottom: 14px; }
+.body h1, .body h2, .body h3, .body h4, .body h5, .body h6 { margin: 20px 0 8px; font-weight: 600; line-height: 1.3; }
+.body h1 { font-size: 22px; } .body h2 { font-size: 19px; } .body h3 { font-size: 17px; }
+.body h4, .body h5, .body h6 { font-size: 16px; }
+.body .md h1, .body .md h2, .body .md h3, .body .md h4, .body .md h5, .body .md h6 { margin: 10px 0 2px; }      /* the server adds its own gaps */
+.body ul, .body ol { margin: 6px 0 12px; padding-left: 24px; }
+.body li { margin: 5px 0; }
+.body li::marker { color: var(--muted); }
+.body blockquote { margin: 10px 0; padding-left: 14px; border-left: 2px solid var(--line); color: var(--soft); }
+.body hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0; }
+.body a { text-decoration: underline; text-decoration-color: rgba(0, 210, 255, .35); text-underline-offset: 3px; }
+.body code, .body .inline-code { padding: 1.5px 5px; border-radius: 5px; background: var(--raised); font: .88em var(--mono); color: #bfeefd; }
+.body img, .body video { max-width: 100% !important; height: auto; border: 0 !important; border-radius: 14px !important; display: block; }
+.body img { max-height: 70vh; width: auto; }
+
+/* what the server writes with inline styles */
+.body a[download] {
+  display: inline-flex !important; align-items: center; gap: 8px; padding: 8px 14px !important; font-size: 14px;
+  border: 0 !important; border-radius: 9px !important; background: var(--raised); color: var(--text) !important; text-decoration: none !important;
+}
+.body i[class*="fa-"] { display: inline-block; width: 1em; height: 1em; vertical-align: -.12em; margin-right: 3px; background: currentColor; -webkit-mask: var(--g, none) center / contain no-repeat; mask: var(--g, none) center / contain no-repeat; }
+.body i[class*="fa-"]:not([class*="fa-download"], [class*="fa-code"], [class*="fa-file"], [class*="fa-image"], [class*="fa-folder"], [class*="fa-external"]) { display: none; }
+.fa-download { --g: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11m-5-5 5 5 5-5M4 20h16'/%3E%3C/svg%3E"); }
+.fa-code { --g: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 7-5 5 5 5m8-10 5 5-5 5'/%3E%3C/svg%3E"); }
+.fa-file, .fa-file-audio, .fa-file-pdf { --g: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zm0 0v5h5'/%3E%3C/svg%3E"); }
+.fa-image { --g: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zm-1 12 5-5 9 9'/%3E%3C/svg%3E"); }
+.fa-folder { --g: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z'/%3E%3C/svg%3E"); }
+.fa-external-link-alt { --g: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 4h6v6m0-6-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'/%3E%3C/svg%3E"); }
+
+.table { margin: 12px 0; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+.table table { width: 100%; border-collapse: collapse; font-size: 14.5px; line-height: 1.45; overflow-wrap: normal; }
+.table th, .table td { padding: 9px 13px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); min-width: 90px; }
+.table th { font-weight: 600; background: var(--panel); }
+.table tr:last-child td { border-bottom: 0; }
+
+.code { margin: 12px 0; border-radius: 12px; background: #0a141b; border: 1px solid var(--line); overflow: hidden; }
+.code-bar { display: flex; align-items: center; justify-content: space-between; height: 38px; padding: 0 6px 0 14px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); }
+.code pre { margin: 0; padding: 14px; overflow-x: auto; }
+.code pre code { padding: 0; background: none; color: #d6e6ec; font: 13.5px/1.6 var(--mono); white-space: pre; overflow-wrap: normal; }
+.live pre { margin: 12px 0; padding: 14px; border-radius: 12px; background: #0a141b; border: 1px solid var(--line); overflow-x: auto; }
+.live pre code { padding: 0; background: none; color: #d6e6ec; font: 13.5px/1.6 var(--mono); white-space: pre; }
+.token.comment, .token.prolog, .token.doctype { color: #6f8a96; }
+.token.keyword, .token.operator, .token.tag, .token.important { color: #5cd6f5; }
+.token.string, .token.attr-value, .token.char, .token.inserted { color: #8fe3b0; }
+.token.number, .token.boolean, .token.constant, .token.symbol { color: #ffc98a; }
+.token.function, .token.class-name, .token.builtin { color: #a9c7ff; }
+.token.property, .token.attr-name, .token.variable, .token.parameter { color: #dcc3ff; }
+.token.punctuation { color: #8fa6b1; }
+.token.deleted { color: var(--red); }
+
+.copybtn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border-radius: 7px; font-size: 13px; color: var(--muted); }
+.acts { display: flex; gap: 2px; margin: 6px 0 0 -8px; }
+
+.sources { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.sources a {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 260px; padding: 5px 10px; border-radius: 8px;
+  background: var(--raised); color: var(--soft); font-size: 13px; text-decoration: none;
+}
+.sources a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.body details { margin-top: 12px !important; padding: 0 !important; border: 1px solid var(--line) !important; border-radius: 10px !important; font-size: 14px; }
+.body summary { display: flex; align-items: center; gap: 8px; padding: 9px 13px; color: var(--soft) !important; font-size: 14px !important; cursor: pointer; list-style: none; border-radius: 10px; }
+.body summary::-webkit-details-marker { display: none; }
+.body summary::after { content: ""; width: 7px; height: 7px; margin: -3px 2px 0 auto; border: solid var(--muted); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); }
+.body details[open] > summary::after { transform: rotate(225deg); margin-top: 4px; }
+.body details > div { margin: 0 !important; padding: 2px 13px 12px; }
+.agent-thought-content > div { margin: 0 !important; padding: 9px 0 !important; border: 0 !important; border-top: 1px solid var(--line) !important; line-height: 1.5; }
+.agent-thought-content > div > div:first-child { color: var(--muted) !important; font-size: 13px !important; }
+
+/* ---------------------------------------------------------------- while it works */
+.now { display: flex; align-items: center; gap: 12px; min-height: 36px; }
+.now b { font-weight: 500; }
+.now small { display: block; font-size: 13px; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+.now .grow { flex: 1; min-width: 0; }
+.stop {
+  display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px; border-radius: 9px;
+  font-size: 14px; background: var(--raised); color: var(--text);
+}
+.stop .ico { width: 12px; height: 12px; fill: var(--red); stroke: var(--red); }
+.track { height: 4px; margin: 12px 0 0 46px; border-radius: 2px; background: var(--raised); overflow: hidden; }
+.track i { display: block; height: 100%; width: 0; border-radius: 2px; background: var(--cyan); transition: width .4s ease; }
+.track.wait i { width: 30%; animation: slide 1.5s ease-in-out infinite; }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+.steps { list-style: none; margin: 10px 0 0 46px; padding: 0; font-size: 14px; color: var(--soft); }
+.steps li { display: flex; gap: 9px; padding: 3px 0; overflow-wrap: anywhere; }
+.steps .ico { width: 15px; height: 15px; margin-top: 3px; color: var(--muted); }
+.steps .dot { width: 5px; height: 5px; margin: 8.5px 5px 0; background: var(--muted); }
+.steps .ok .ico { color: var(--green); }
+.steps .bad .ico { color: var(--red); }
+.ask { margin: 14px 0 0; padding: 14px 16px 16px; border-radius: 14px; background: #221d10; border: 1px solid #54451c; }
+.ask b { color: var(--amber); font-weight: 600; }
+.ask p { margin: 4px 0 14px; overflow-wrap: anywhere; }
+.ask div { display: flex; flex-wrap: wrap; gap: 8px; }
+.btn { flex: 1 1 120px; min-height: 44px; padding: 0 16px; border-radius: 10px; background: var(--hover); font-size: 15px; font-weight: 500; }
+.btn.go { background: var(--cyan); color: #00202a; }
+.btn.danger { background: #b93a3a; color: #fff; }
+.btn.wide { flex-basis: 100%; }
+.btn:disabled { opacity: .5; }
+.notice { color: var(--soft); }
+.notice.bad { color: var(--red); }
+
+/* ---------------------------------------------------------------- nothing said yet */
+.hello { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 20px 40px; text-align: center; }
+.hello h1 { margin: 22px 0 6px; font-size: 26px; font-weight: 600; letter-spacing: -.01em; }
+.hello p { margin: 0 0 24px; color: var(--muted); }
+.markbtn { border-radius: 50%; }
+.home .mark.big { width: min(150px, 22dvh); height: min(150px, 22dvh); }
+.home h1 { margin: 16px 0 22px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; width: 100%; max-width: 640px; }
+.home .tiles { grid-template-columns: repeat(3, 1fr); max-width: 560px; }
+.tiles button { display: grid; justify-items: start; align-content: start; gap: 2px; padding: 14px; border-radius: 12px; background: var(--panel); text-align: left; font-size: 14px; }
+.tiles .ico { width: 24px; height: 24px; margin-bottom: 8px; color: var(--cyan); stroke-width: 1.6; }
+.tiles b { font-weight: 500; }
+.tiles small { font-size: 13px; line-height: 1.35; color: var(--muted); }
+.fleet { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.fleet button { display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; }
+.fleet button[aria-pressed="true"] { border-color: var(--cyan); }
+.fleet small { font-size: 13px; color: var(--muted); }
+
+/* ---------------------------------------------------------------- composer */
+#foot { position: relative; flex: none; padding: 0 12px calc(12px + env(safe-area-inset-bottom)); }
+#foot > * { max-width: var(--column); margin-left: auto; margin-right: auto; }
+#toEnd {
+  position: absolute; left: 0; right: 0; top: -50px; width: 38px; height: 38px; margin: 0 auto; border-radius: 50%;
+  display: grid; place-items: center; background: var(--raised); border: 1px solid var(--line); color: var(--text);
+  opacity: 0; visibility: hidden; transition: opacity .15s;
+}
+#toEnd.show { opacity: 1; visibility: visible; }
+#music { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+#music audio { flex: 1; height: 38px; min-width: 0; }
+#form { background: var(--raised); border: 1px solid #21394680; border-radius: 22px; transition: border-color .15s; }
+#form:focus-within { border-color: #2c6b80; }
+#files { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 12px 0; }
+.att { position: relative; display: flex; align-items: center; gap: 8px; height: 56px; border-radius: 10px; background: var(--hover); font-size: 13px; color: var(--soft); }
+.att img { width: 56px; height: 56px; object-fit: cover; border-radius: 10px; }
+.att span { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.att:not(:has(img)) { padding: 0 34px 0 12px; }
+.att button { position: absolute; top: -7px; right: -7px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: #33505e; color: #fff; }
+.att button .ico { width: 13px; height: 13px; stroke-width: 2.4; }
+.typing { position: relative; }
+#text {
+  display: block; width: 100%; min-height: 48px; max-height: 38dvh; padding: 13px 18px 6px; resize: none;
+  background: none; border: 0; outline: 0; font-size: 16px; line-height: 1.5; color: var(--text); overflow-y: auto;
+}
+#text::placeholder { color: var(--muted); }
+#grow { position: absolute; top: 8px; right: 8px; display: none; }
+#form.tall #grow { display: inline-grid; }
+#form.tall #text { padding-right: 46px; }
+body.writing #text { height: calc(var(--app-h) - 220px) !important; max-height: none; }
+.tools { display: flex; align-items: center; gap: 2px; padding: 2px 6px 6px; }
+.tools .gap { flex: 1; }
+.pick { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 10px; border-radius: 10px; font-size: 14px; color: var(--soft); white-space: nowrap; }
+.pick .ico.s:last-child { width: 14px; height: 14px; color: var(--muted); }
+.pick em { font-style: normal; color: var(--muted); }
+.tools .iconbtn[aria-pressed="true"] { color: var(--cyan); }
+#send { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--cyan); color: #00202a; }
+#send .ico { stroke-width: 2.4; }
+#send:disabled { background: var(--hover); color: var(--muted); }
+#mic.on { color: var(--red); animation: breathe 1.4s ease-in-out infinite; }
+#drop { position: absolute; inset: 0; z-index: 5; display: none; place-items: center; margin: 12px; border: 2px dashed var(--cyan); border-radius: 18px; background: #071016e6; font-size: 17px; font-weight: 500; pointer-events: none; }
+body.dropping #drop { display: grid; }
+
+/* ---------------------------------------------------------------- menus, dialogs, settings */
+#menu {
+  position: fixed; z-index: 60; min-width: 220px; max-width: min(320px, calc(100vw - 16px)); max-height: 70dvh; overflow-y: auto;
+  padding: 6px; border-radius: 14px; background: #152833; border: 1px solid #25424f; box-shadow: 0 12px 34px #0009;
+}
+#menu .item { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 42px; padding: 7px 10px; border-radius: 9px; text-align: left; font-size: 15px; }
+#menu .item .grow { flex: 1; min-width: 0; }
+#menu .item small { display: block; font-size: 13px; line-height: 1.35; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#menu .item > .ico { color: var(--soft); }
+#menu .item > .tick { color: var(--cyan); width: 18px; height: 18px; }
+#menu .item.danger, #menu .item.danger > .ico { color: var(--red); }
+#menu hr { border: 0; border-top: 1px solid #25424f; margin: 6px 4px; }
+#menu .seg { margin: 6px 4px 4px; }
+
+.seg { display: flex; padding: 3px; gap: 2px; border-radius: 10px; background: #050d12; box-shadow: inset 0 0 0 1px var(--line); }
+.seg button { flex: 1; min-height: 34px; padding: 0 10px; border-radius: 8px; font-size: 14px; color: var(--soft); }
+.seg button[aria-pressed="true"], .seg button[aria-selected="true"] { background: var(--hover); color: var(--text); font-weight: 500; }
+
+dialog { color: var(--text); border: 0; padding: 0; }
+dialog::backdrop { background: #02070a99; }
+#ask { width: min(400px, calc(100vw - 32px)); padding: 22px; border-radius: 18px; background: #12222c; border: 1px solid #25424f; }
+#ask h2 { margin: 0 0 6px; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+#ask p { margin: 0 0 18px; color: var(--soft); }
+#ask input { width: 100%; height: 46px; margin: 10px 0 18px; padding: 0 14px; font-size: 16px; border-radius: 10px; border: 1px solid #2b4957; background: var(--bg); }
+#ask .row { display: flex; gap: 8px; }
+
+#settings {
+  position: fixed; inset: 0 0 0 auto; width: min(400px, 100vw); height: var(--app-h); max-width: none; max-height: none; margin: 0;
+  background: var(--panel); border-left: 1px solid var(--line); overflow: hidden;
+}
+#settings[open] { display: flex; flex-direction: column; animation: enter .18s ease-out; }
+@keyframes enter { from { transform: translateX(28px); opacity: 0; } }
+.set-top { display: flex; align-items: center; justify-content: space-between; height: 56px; padding: env(safe-area-inset-top) 8px 0 20px; box-sizing: content-box; }
+.set-top h2 { margin: 0; font-size: 17px; font-weight: 600; }
+.set-tabs { margin: 0 16px 6px; flex: none; }
+.set-body { flex: 1; overflow-y: auto; padding: 8px 20px calc(28px + env(safe-area-inset-bottom)); overscroll-behavior: contain; }
+.field { padding: 14px 0; border-bottom: 1px solid var(--line); }
+.field:last-child { border-bottom: 0; }
+.field > label, .field > h3 { display: block; margin: 0 0 9px; font-size: 14px; font-weight: 500; }
+.hint { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+.line { display: flex; align-items: center; gap: 10px; }
+.line > :first-child { flex: 1; }
+.num { width: 92px; height: 42px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font-size: 16px; }
+.num:focus { outline: none; border-color: var(--cyan); }
+.size { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--muted); font-size: 14px; }
+.field input[type="range"] { width: 100%; height: 28px; margin: 0; accent-color: var(--cyan); }
+.machine { display: block; width: 100%; padding: 13px 0; border-bottom: 1px solid var(--line); text-align: left; }
+.machine:last-child { border-bottom: 0; }
+.machine .head { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.machine .choose { flex: 1; display: flex; align-items: center; gap: 11px; min-height: 40px; text-align: left; border-radius: 8px; }
+.machine .choose b { font-weight: 500; } .machine .choose small { color: var(--muted); font-size: 13px; margin-left: 5px; }
+.radio { width: 18px; height: 18px; border-radius: 50%; border: 1.6px solid #456270; flex: none; }
+[aria-checked="true"] > .radio { border: 5.5px solid var(--cyan); }
+.machine .seg { width: 148px; }
+.machine dl { margin: 6px 0 0 29px; display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; font-size: 13px; }
+.machine dt { color: var(--muted); } .machine dd { margin: 0; color: var(--soft); overflow-wrap: anywhere; }
+.seats { margin: 6px 0 0 29px; }
+.seats label { display: flex; align-items: center; gap: 10px; min-height: 38px; font-size: 14px; cursor: pointer; }
+.seats small { color: var(--muted); font-size: 13px; margin-left: 5px; overflow-wrap: anywhere; }
+input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--cyan); flex: none; }
+.switch { appearance: none; -webkit-appearance: none; position: relative; width: 44px !important; height: 26px !important; border-radius: 13px; background: #2a4552; cursor: pointer; transition: background .15s; }
+.switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #dfeaef; transition: transform .15s; }
+.switch:checked { background: var(--cyan); }
+.switch:checked::after { transform: translateX(18px); background: #00202a; }
+
+#toast {
+  position: absolute; left: 0; right: 0; bottom: calc(100% + 10px); z-index: 8; width: fit-content; max-width: calc(100% - 24px); padding: 10px 16px; border-radius: 11px;
+  background: #1d3541; border: 1px solid #2d4d5b; font-size: 14px; box-shadow: 0 6px 20px #0007;
+}
+#toast button { margin-left: 12px; color: var(--cyan); font-weight: 500; }
+
+@media (hover: hover) {
+  .iconbtn:hover, .pick:hover, #title:hover, .older:hover, .copybtn:hover, .apps button:hover, .fleet button:hover, .tiles button:hover, .logo:hover { background: var(--raised); color: var(--text); }
+  .tools .iconbtn:hover, .tools .pick:hover, #menu .item:hover, .side-new:hover, .stop:hover, .sources a:hover { background: var(--hover); }
+  .tools .iconbtn[aria-pressed="true"]:hover { color: var(--cyan); }
+  .chat:hover { background: #10202a; } .chat.current:hover { background: var(--raised); }
+  .chat:hover .iconbtn { opacity: 1; }
+  .chat .iconbtn:hover { background: var(--hover); }
+  .btn:hover:not(:disabled) { filter: brightness(1.12); }
+}
+#menu .item:focus-visible { outline: none; background: var(--hover); }
+@media (pointer: coarse) { .acts .iconbtn, .chat .iconbtn { width: 38px; height: 38px; } }
+
+/* ---------------------------------------------------------------- the pages beside the chat */
+body.app { display: flex; flex-direction: column; height: var(--app-h); padding-top: env(safe-area-inset-top); }
+.app .bar { border-bottom: 1px solid var(--line); }
+.app .bar .logo { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; flex: none; }
+.app .bar h1 { margin: 0 0 0 6px; font-size: 17px; font-weight: 600; white-space: nowrap; }
+.app #toast { position: fixed; bottom: calc(20px + env(safe-area-inset-bottom)); margin: 0 auto; z-index: 90; }
+.applist { position: fixed; inset: 60px auto auto 10px; width: min(480px, calc(100vw - 20px)); max-height: calc(100dvh - 80px); overflow-y: auto; margin: 0; padding: 8px; border-radius: 16px; background: #152833; border: 1px solid #25424f; }
+.applist::backdrop { background: #02070a66; }
+.applist .tiles { grid-template-columns: repeat(3, 1fr); gap: 2px; }
+.applist .tiles button { background: none; }
+.box { width: min(420px, calc(100vw - 32px)); padding: 22px; border-radius: 18px; background: #12222c; border: 1px solid #25424f; }
+.box h2 { margin: 0 0 6px; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.box p { margin: 0 0 18px; color: var(--soft); }
+.box .row { display: flex; gap: 8px; }
+
+@media (min-width: 900px) {
+  body.side-closed #side { display: none; }
+  body:not(.side-closed) .bar .when-closed { display: none; }
+  #thread { padding-top: 20px; }
+}
+@media (max-width: 899px) {
+  #side { position: fixed; inset: 0 auto 0 0; z-index: 30; width: min(312px, 86vw); height: var(--app-h); visibility: hidden; transform: translateX(-100%); transition: transform .2s ease, visibility .2s; }
+  body.side-open #side { transform: none; visibility: visible; }
+  body.side-open #shade { display: block; position: fixed; inset: 0; z-index: 25; background: #02070a99; }
+  #thread { padding-left: 16px; padding-right: 16px; }
+  #foot { padding-left: 8px; padding-right: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .pick em { display: none; }
+  .home .tiles, .applist .tiles { grid-template-columns: repeat(3, 1fr); }
+  .tiles button { justify-items: center; padding: 14px 4px 12px; text-align: center; font-size: 13px; letter-spacing: -.01em; }
+  .tiles small { display: none; }
+  .bar { padding: 0 6px; }
+  #title { padding: 0 6px; }
+}
+@media (max-width: 430px) { .pick .lead, .pick .ico.s:last-child { display: none; } .pick { height: 34px; padding: 0 12px; margin-right: 5px; background: var(--hover); color: var(--text); } .tools { gap: 0; } .tools .pick:hover { background: #21394680; } }
+@media (max-width: 370px) { .tools .extra { display: none; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+  #settings[open] { animation: none; }
+  .mark.big i:first-child, .mark.busy i:first-child { animation: none; }
+}
+</style>
+<script>window.JARVIS = {{ site|tojson }};</script>
+<script src="{{ ingress_path }}/static/jarvis_apps.js?v=11"></script>
+<script src="{{ ingress_path }}/static/jarvis_chat_libs.js?v=11" defer></script>
+<style>
+  .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 1fr 1fr; }
+  .col { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--line); }
+  .col:last-child { border-right: 0; }
+  .col > header { display: flex; align-items: center; height: 60px; padding: 0 12px 0 20px; flex: none; }
+  .col h2 { flex: 1; margin: 0; font-size: 18px; font-weight: 600; }
+  .list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 10px 24px; overscroll-behavior: contain; }
+  .none { margin: 10px; color: var(--muted); }
+  .row { display: flex; align-items: flex-start; border-radius: 11px; }
+  .row + .row { margin-top: 1px; }
+  .open { flex: 1; min-width: 0; padding: 11px 10px; text-align: left; border-radius: 11px; overflow-wrap: anywhere; }
+  .open p { margin: 3px 0 0; font-size: 14px; line-height: 1.45; color: var(--soft); white-space: pre-wrap; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .when { display: block; margin-top: 3px; font-size: 13px; color: var(--muted); }
+  .when.late { color: var(--amber); }
+  .tick { flex: none; display: grid; place-items: center; width: 42px; height: 44px; }
+  .tick i { width: 21px; height: 21px; border: 1.7px solid #4a6a79; border-radius: 50%; display: grid; place-items: center; color: transparent; }
+  .tick .ico { width: 13px; height: 13px; stroke-width: 3; }
+  .tick.on i { background: var(--cyan); border-color: var(--cyan); color: #00202a; }
+  .row.gone { opacity: .45; }
+  .row .iconbtn { margin: 3px 2px 0 0; color: var(--muted); }
+  .row .iconbtn.on { color: var(--amber); }
+  .row .iconbtn.on .ico { fill: currentColor; }
+  .find { position: relative; margin: 0 14px 8px 20px; color: var(--muted); flex: none; }
+  .find .ico { position: absolute; left: 12px; top: 10px; pointer-events: none; }
+  .find input { width: 100%; height: 36px; padding: 0 10px 0 36px; font-size: 14px; background: none; border: 1px solid var(--line); border-radius: 10px; }
+  .find input:focus { outline: none; border-color: var(--cyan); }
+  .week { flex: none; padding: 0 14px 10px; }
+  .week .nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+  .week .nav button.today { height: 36px; padding: 0 12px; border-radius: 9px; font-size: 14px; color: var(--cyan); }
+  .days { display: grid; grid-template-columns: repeat(7, 1fr); }
+  .days button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0 8px; border-radius: 11px; font-size: 12px; color: var(--muted); }
+  .days b { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; font-size: 15px; font-weight: 500; color: var(--text); }
+  .days .now b { background: var(--cyan); color: #00202a; font-weight: 600; }
+  .days [aria-pressed="true"] { background: var(--raised); }
+  .days i { width: 5px; height: 5px; border-radius: 50%; }
+  .days .has i { background: var(--green); }
+  .days.month button { padding: 3px 0 5px; gap: 2px; }
+  .days .other b { color: #50697a; font-weight: 400; }
+  .days .wd { padding: 6px 0 2px; text-align: center; font-size: 12px; color: var(--muted); }
+  .week .nav button.view { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 9px; font-size: 14px; color: var(--soft); }
+  .week .nav .mid { display: flex; align-items: center; gap: 4px; }
+  .week .nav .iconbtn { width: 40px; height: 40px; }
+  .dayname { margin: 14px 10px 2px; font-size: 13px; font-weight: 500; color: var(--muted); }
+  .ev { display: flex; gap: 14px; }
+  .ev time { flex: none; width: 50px; white-space: nowrap; font-size: 14px; line-height: 23px; color: var(--soft); font-variant-numeric: tabular-nums; }
+  #tabs { display: none; margin: 10px 12px 2px; }
+
+  dialog.edit { width: min(480px, calc(100vw - 24px)); max-height: calc(var(--app-h) - 24px); padding: 0; border-radius: 18px; background: #12222c; border: 1px solid #25424f; }
+  dialog.edit[open] form { display: flex; flex-direction: column; height: 100%; max-height: inherit; padding: 18px 20px 20px; gap: 14px; }
+  .edit h2 { margin: 0; font-size: 17px; font-weight: 600; }
+  .edit label { display: block; font-size: 14px; color: var(--soft); }
+  .edit input, .edit textarea { display: block; width: 100%; margin-top: 6px; padding: 11px 14px; font-size: 16px; line-height: 1.5; border-radius: 10px; border: 1px solid #2b4957; background: var(--bg); color: var(--text); }
+  .edit input:focus, .edit textarea:focus { outline: none; border-color: var(--cyan); }
+  .edit textarea { min-height: 96px; resize: vertical; }
+  .edit .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .edit .row2 { display: flex; gap: 8px; }
+  .edit .row2 .btn { flex: 1; }
+  .edit .row2 .iconbtn { width: 44px; height: 44px; color: var(--red); }
+  dialog.note { width: min(820px, calc(100vw - 24px)); height: min(860px, calc(var(--app-h) - 24px)); max-width: none; max-height: none; padding: 0; border-radius: 18px; background: var(--panel); border: 1px solid #25424f; overflow: hidden; }
+  dialog.note[open] { display: flex; flex-direction: column; }
+  .note-top { flex: none; display: flex; align-items: center; gap: 2px; height: 56px; padding: 0 8px; }
+  .note-top .gap { flex: 1; }
+  .note-top .save { height: 38px; padding: 0 18px; border-radius: 10px; background: var(--cyan); color: #00202a; font-weight: 600; }
+  .note-top .save:disabled { opacity: .5; }
+  .note-top .word { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 14px; border-radius: 10px; background: var(--raised); font-weight: 500; }
+  .sheet { flex: 1; min-height: 0; overflow-y: auto; padding: 8px clamp(20px, 5vw, 44px) calc(40px + env(safe-area-inset-bottom)); overscroll-behavior: contain; }
+  .sheet > h2 { margin: 0 0 18px; font-size: 26px; line-height: 1.25; font-weight: 650; letter-spacing: -.01em; overflow-wrap: anywhere; }
+  .sheet .body p { white-space: normal; tab-size: 4; }
+  .sheet .body li:has(> input[type="checkbox"]), .sheet .body li:has(> p > input[type="checkbox"]) { list-style: none; margin-left: -24px; padding-left: 34px; position: relative; min-height: 28px; cursor: pointer; }
+  .sheet .body li > input[type="checkbox"], .sheet .body li > p > input[type="checkbox"] { position: absolute; left: 0; top: 2px; width: 22px; height: 22px; }
+  .sheet .body li.done { color: var(--muted); text-decoration: line-through; text-decoration-color: #4a6a79; }
+  .sheet .body li.done > ul, .sheet .body li.done > ol { display: inline-block; width: 100%; color: var(--text); }        /* the line through stops at this item */
+  .marks { flex: none; display: flex; gap: 2px; padding: 0 clamp(8px, 3vw, 32px) 6px; overflow-x: auto; border-bottom: 1px solid var(--line); scrollbar-width: none; }
+  .marks .iconbtn { width: 42px; height: 42px; }
+  .write { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .write input { flex: none; padding: 14px clamp(20px, 5vw, 44px) 6px; font-size: 22px; font-weight: 600; background: none; border: 0; outline: 0; width: 100%; }
+  .write textarea { flex: 1; min-height: 0; width: 100%; padding: 8px clamp(20px, 5vw, 44px) calc(24px + env(safe-area-inset-bottom)); font-size: 16px; line-height: 1.6; background: none; border: 0; outline: 0; resize: none; color: var(--text); tab-size: 4; -moz-tab-size: 4; }
+  .write ::placeholder { color: var(--muted); }
+  @media (max-width: 899px) { dialog.note { inset: var(--app-top, 0px) 0 auto; width: 100vw; height: var(--app-h); margin: 0; border: 0; border-radius: 0; padding-top: env(safe-area-inset-top); } }
+  body.typing dialog.note { padding-top: 0; }
+  @media (hover: hover) { .marks .iconbtn:hover, .note-top .word:hover { background: var(--raised); color: var(--text); } .open:hover { background: var(--raised); } .tick:hover i { border-color: var(--cyan); } .days button:hover { background: var(--raised); } }
+  @media (max-width: 899px) {
+    #tabs { display: flex; }
+    .cols { grid-template-columns: 1fr; }
+    .col { display: none; border: 0; }
+    .cols[data-tab="reminders"] .c1, .cols[data-tab="calendar"] .c2, .cols[data-tab="notes"] .c3 { display: flex; }
+    .edit .two { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body class="app">
+<!-- Icons: Lucide (ISC licence) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-chat" viewBox="0 0 24 24"><path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" /></symbol><symbol id="i-note" viewBox="0 0 24 24"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /><path d="M2 6h4" /><path d="M2 10h4" /><path d="M2 14h4" /><path d="M2 18h4" /><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></symbol><symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 19v3" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><rect x="9" y="2" width="6" height="13" rx="3" /></symbol><symbol id="i-brain" viewBox="0 0 24 24"><path d="M12 18V5" /><path d="M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4" /><path d="M17.707 6.294A3 3 0 1 0 12 5a3 3 0 1 0-5.707 1.294" /><path d="M17.996 5.125a4 4 0 0 1 2.526 5.77" /><path d="M18 18a4 4 0 0 0 2-7.465" /><path d="M19.967 17.482a4 4 0 1 1-7.967.517 4 4 0 1 1-7.967-.517" /><path d="M6 18a4 4 0 0 1-2-7.465" /><path d="M6.004 5.125a4 4 0 0 0-2.526 5.77" /></symbol><symbol id="i-tv" viewBox="0 0 24 24"><path d="m17 2-5 5-5-5" /><rect width="20" height="15" x="2" y="7" rx="2" /></symbol><symbol id="i-camera" viewBox="0 0 24 24"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z" /><circle cx="12" cy="13" r="3" /></symbol><symbol id="i-terminal" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2" /><line x1="8" x2="16" y1="21" y2="21" /><line x1="12" x2="12" y1="17" y2="21" /></symbol><symbol id="i-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9" /></symbol><symbol id="i-ha" viewBox="0 0 24 24"><path d="M9.5 13.866a4 4 0 0 1 5 .01" /><path d="M12 17h.01" /><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /><path d="M7 10.754a8 8 0 0 1 10 0" /></symbol><symbol id="i-grid" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1" /><rect width="7" height="7" x="14" y="3" rx="1" /><rect width="7" height="7" x="14" y="14" rx="1" /><rect width="7" height="7" x="3" y="14" rx="1" /></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14" /><path d="M12 5v14" /></symbol><symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5" /></symbol><symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5" /><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" /></symbol><symbol id="i-trash" viewBox="0 0 24 24"><path d="M10 11v6" /><path d="M14 11v6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" /><path d="M3 6h18" /><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /><path d="M21 3v5h-5" /><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /><path d="M8 16H3v5" /></symbol><symbol id="i-search" viewBox="0 0 24 24"><path d="m21 21-4.34-4.34" /><circle cx="11" cy="11" r="8" /></symbol><symbol id="i-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6" /></symbol><symbol id="i-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol><symbol id="i-link" viewBox="0 0 24 24"><path d="M15 3h6v6" /><path d="M10 14 21 3" /><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" /></symbol><symbol id="i-both" viewBox="0 0 24 24"><path d="m7 15 5 5 5-5" /><path d="m7 9 5-5 5 5" /></symbol><symbol id="i-back" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7" /><path d="M19 12H5" /></symbol><symbol id="i-close" viewBox="0 0 24 24"><path d="M18 6 6 18" /><path d="m6 6 12 12" /></symbol><symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /><path d="m15 5 4 4" /></symbol><symbol id="i-heading" viewBox="0 0 24 24"><path d="M18 20V4" /><path d="M6 12h12" /><path d="M6 20V4" /></symbol><symbol id="i-bold" viewBox="0 0 24 24"><path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8" /></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M3 5h.01" /><path d="M3 12h.01" /><path d="M3 19h.01" /><path d="M8 5h13" /><path d="M8 12h13" /><path d="M8 19h13" /></symbol><symbol id="i-checks" viewBox="0 0 24 24"><path d="M13 5h8" /><path d="M13 12h8" /><path d="M13 19h8" /><path d="m3 17 2 2 4-4" /><path d="m3 7 2 2 4-4" /></symbol><symbol id="i-indent" viewBox="0 0 24 24"><path d="M21 5H11" /><path d="M21 12H11" /><path d="M21 19H11" /><path d="m3 8 4 4-4 4" /></symbol><symbol id="i-outdent" viewBox="0 0 24 24"><path d="M21 5H11" /><path d="M21 12H11" /><path d="M21 19H11" /><path d="m7 8-4 4 4 4" /></symbol></svg>
+<div class="seg" id="tabs" role="group" aria-label="Show"></div>
+<main class="cols" id="cols">
+  <section class="col c1"><header><h2>Reminders</h2><button type="button" class="iconbtn" id="addReminder" title="Add a reminder" aria-label="Add a reminder"><svg class="ico"><use href="#i-plus"/></svg></button></header><div class="list" id="reminders"><p class="none">Loading</p></div></section>
+  <section class="col c2"><header><h2 id="month">Calendar</h2><button type="button" class="iconbtn" id="openCal" title="Open the full calendar" aria-label="Open the full calendar"><svg class="ico"><use href="#i-link"/></svg></button><button type="button" class="iconbtn" id="addEvent" title="Add an appointment" aria-label="Add an appointment"><svg class="ico"><use href="#i-plus"/></svg></button></header><div class="week" id="week"></div><div class="list" id="events"><p class="none">Loading</p></div></section>
+  <section class="col c3"><header><h2>Notes</h2><button type="button" class="iconbtn" id="addNote" title="Add a note" aria-label="Add a note"><svg class="ico"><use href="#i-plus"/></svg></button></header><div class="find"><svg class="ico s"><use href="#i-search"/></svg><input id="find" type="search" placeholder="Search titles" aria-label="Search note titles"></div><div class="list" id="notes"><p class="none">Loading</p></div></section>
+</main>
+<script>
+(() => {
+"use strict";
+const { el, ico, bar, toast, ask, api, calendar } = Jarvis, $ = (id) => document.getElementById(id);
+let data = null, last = "", day = null;
+document.body.prepend(bar("Notes", el("button", { type: "button", class: "iconbtn", title: "Refresh", "aria-label": "Refresh", onclick: () => load(true) }, ico("refresh"))));
+
+/* ---- phone tabs */
+const TABS = [["reminders", "Reminders"], ["calendar", "Calendar"], ["notes", "Notes"]];
+function tab(t) {
+  $("cols").dataset.tab = t;
+  try { localStorage.setItem("jarvis_notes_tab", t); } catch { /* private window */ }
+  $("tabs").replaceChildren(...TABS.map(([k, n]) => el("button", { type: "button", "aria-pressed": String(k === t), onclick: () => tab(k) }, n)));
+}
+let start = "reminders";
+try { start = localStorage.getItem("jarvis_notes_tab") || start; } catch { /* private window */ }
+tab(TABS.some((t) => t[0] === start) ? start : "reminders");
+
+/* ---- dates */
+const midnight = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+const hm = (d) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+const local = (d) => { const x = new Date(d); if (isNaN(x)) return ""; x.setMinutes(x.getMinutes() - x.getTimezoneOffset()); return x.toISOString().slice(0, 16); };
+const allDay = (iso) => !String(iso).includes("T");
+const date = (iso) => (allDay(iso) ? new Date(iso + "T00:00") : new Date(iso));
+function near(d) {
+  const n = Math.round((midnight(d) - midnight(new Date())) / 864e5);
+  return n === 0 ? "Today" : n === 1 ? "Tomorrow" : n === -1 ? "Yesterday" : d.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+}
+
+/* ---- drawing */
+const empty = (t) => el("p", { class: "none" }, t);
+function drawReminders() {
+  $("reminders").replaceChildren(...(data.reminders.length ? data.reminders.map((r) => {
+    const due = r.due ? date(r.due) : null, late = due && (allDay(r.due) ? midnight(due) < midnight(new Date()) : due < new Date());
+    const row = el("div", { class: "row" }, el("button", { type: "button", class: "tick" + (r.status === "completed" ? " on" : ""), "aria-label": `Mark "${r.summary}" done`, title: "Mark done", onclick: (e) => finish(r, row, e.currentTarget) }, el("i", {}, ico("check"))),
+      el("button", { type: "button", class: "open", onclick: () => editReminder(r) }, r.summary, r.description ? el("p", {}, r.description) : null,
+        due && !isNaN(due) ? el("span", { class: "when" + (late ? " late" : "") }, `${near(due)}${allDay(r.due) ? "" : ", " + hm(due)}${late ? ", overdue" : ""}`) : null));
+    return row;
+  }) : [empty("Nothing to remember right now.")]));
+}
+/* One view, two sizes: tap the label to switch between a week and a month. `focus` is any day inside what is shown. */
+let month = false, focus = midnight(new Date());
+try { month = localStorage.getItem("jarvis_calendar") === "month"; } catch { /* private window */ }
+const monday = (d) => { const x = midnight(d); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; };
+function drawCalendar() {
+  const now = midnight(new Date()), first = month ? monday(new Date(focus.getFullYear(), focus.getMonth(), 1)) : monday(focus);
+  const count = month ? 7 * Math.ceil((new Date(focus.getFullYear(), focus.getMonth() + 1, 0).getDate() + (new Date(focus.getFullYear(), focus.getMonth(), 1).getDay() + 6) % 7) / 7) : 7;
+  const grid = Array.from({ length: count }, (_, n) => { const d = new Date(first); d.setDate(first.getDate() + n); return d; });
+  const inside = (d) => !month || d.getMonth() === focus.getMonth(), days = grid.filter(inside);
+  const key = (d) => midnight(d).toDateString(), today = key(now), on = new Set(data.events.map((e) => key(date(e.start))));
+  const current = month ? focus.getMonth() === now.getMonth() && focus.getFullYear() === now.getFullYear() : +first === +monday(now);
+  const short = (d, m) => d.toLocaleDateString("en-GB", m ? { day: "numeric", month: "short" } : { day: "numeric" });
+  $("month").textContent = (month ? focus : grid[3]).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+  const go = (d) => { focus = midnight(d); day = null; drawCalendar(); };
+  const move = (n) => () => go(month ? new Date(focus.getFullYear(), focus.getMonth() + n, 1) : new Date(first.getFullYear(), first.getMonth(), first.getDate() + 7 * n));
+  const swap = () => {
+    if (month) focus = day ? new Date(day) : current ? now : days[0];       // back to the week you were looking at
+    else if (day) focus = new Date(day);
+    else if (current) focus = now;
+    month = !month;
+    try { localStorage.setItem("jarvis_calendar", month ? "month" : "week"); } catch { /* private window */ }
+    drawCalendar();
+  };
+  const label = current ? (month ? "This month" : "This week") : month ? focus.toLocaleDateString("en-GB", { month: "long" }) : `${short(first, first.getMonth() !== grid[6].getMonth())} to ${short(grid[6], true)}`;
+  const word = month ? "month" : "week";
+  $("week").replaceChildren(el("div", { class: "nav" }, el("button", { type: "button", class: "iconbtn sm", "aria-label": `Previous ${word}`, onclick: move(-1) }, ico("left")),
+      el("div", { class: "mid" }, el("button", { type: "button", class: "view", title: month ? "Show one week" : "Show the whole month", onclick: swap }, label, ico("both", true)), current ? null : el("button", { type: "button", class: "today", onclick: () => go(now) }, "Today")),
+      el("button", { type: "button", class: "iconbtn sm", "aria-label": `Next ${word}`, onclick: move(1) }, ico("right"))),
+    el("div", { class: "days" + (month ? " month" : "") }, month ? grid.slice(0, 7).map((d) => el("span", { class: "wd" }, d.toLocaleDateString("en-GB", { weekday: "short" }))) : null,
+      grid.map((d) => el("button", { type: "button", class: [key(d) === today ? "now" : "", on.has(key(d)) ? "has" : "", inside(d) ? "" : "other"].join(" ").trim(), "aria-pressed": String(day === key(d)),
+        "aria-label": d.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" }), onclick: () => { day = day === key(d) ? null : key(d); if (day && !inside(d)) focus = midnight(d); drawCalendar(); } },
+        month ? null : d.toLocaleDateString("en-GB", { weekday: "short" }), el("b", {}, String(d.getDate())), el("i")))));
+  const shown = days.filter((d) => !day || key(d) === day).map((d) => [d, data.events.filter((e) => key(date(e.start)) === key(d)).sort((a, b) => date(a.start) - date(b.start))]).filter((x) => x[1].length);
+  $("events").replaceChildren(...(shown.length ? shown.flatMap(([d, list]) => [el("h3", { class: "dayname" }, near(d)), ...list.map((e) => {
+    const s = date(e.start), end = e.end && !allDay(e.end) ? new Date(e.end) : null;
+    return el("div", { class: "row" }, el("button", { type: "button", class: "open ev", title: "Change it in the full calendar", onclick: calendar }, el("time", {}, allDay(e.start) ? "All day" : hm(s)),
+      el("span", {}, e.summary, end && hm(end) !== hm(s) ? el("span", { class: "when" }, `until ${hm(end)}`) : null)));
+  })]) : [empty(day ? "Nothing on this day." : `Nothing ${current ? "this " + word : "in this " + word}.`)]));
+}
+function drawNotes() {
+  const q = $("find").value.trim().toLowerCase(), list = data.notes.filter((n) => !q || (n.summary || "").toLowerCase().includes(q)).sort((a, b) => !!b.favorite - !!a.favorite);
+  $("notes").replaceChildren(...(list.length ? list.map((n) => el("div", { class: "row" }, el("button", { type: "button", class: "open", onclick: () => openNote(n) }, n.summary || "Untitled"),
+    el("button", { type: "button", class: "iconbtn sm" + (n.favorite ? " on" : ""), title: n.favorite ? "Unpin" : "Pin to the top", "aria-label": n.favorite ? "Unpin" : "Pin to the top", onclick: () => change({ list_type: "notes", action: "pin", id: n.id, pinned: !n.favorite }) }, ico("pin", true)))) : [empty(q ? "No title has that in it." : "No notes yet.")]));
+}
+const draw = () => { drawReminders(); drawCalendar(); drawNotes(); };
+
+/* ---- loading and saving */
+async function load(asked) {
+  try {
+    const d = await api("/api/notes/data"), now = JSON.stringify(d);
+    if (now !== last) { last = now; data = { notes: d.notes || [], reminders: d.reminders || [], events: d.events || [] }; draw(); }
+    if (asked) toast("Up to date");
+  } catch (e) { if (asked || !data) { toast("Couldn't load your notes.", "Try again", () => load(true)); if (!data) ["reminders", "events", "notes"].forEach((k) => $(k).replaceChildren(empty("Not loaded"))); } }
+}
+/* Returns true when it was saved, so a dialog only closes after that. */
+async function change(body, path = "/api/todo/manage") {
+  try { await api(path, body); await load(); return true; }
+  catch (e) { toast(`That wasn't saved: ${e.message}`); return false; }
+}
+async function finish(r, row, tick) {
+  tick.classList.add("on"); row.classList.add("gone"); tick.disabled = true;
+  if (!await change({ list_type: "reminders", action: "update", item: r.summary, status: "completed" })) { last = ""; load(); return; }
+  toast(`Done: ${r.summary}`, "Undo", () => change({ list_type: "reminders", action: "update", item: r.summary, status: "needs_action" }));
+}
+
+/* ---- the edit box */
+function edit({ title, fields, save, remove }) {
+  const inputs = {}, first = {};
+  const make = ([id, label, type, value]) => { const i = el(type === "text+" ? "textarea" : "input", type === "text+" ? { rows: "4" } : { type }); i.value = value || ""; inputs[id] = i; first[id] = i.value; return el("label", { class: type === "text+" ? "grow" : "" }, label, i); };
+  const times = fields.filter((f) => f[2] === "datetime-local"), rest = fields.filter((f) => !times.includes(f));
+  const ok = el("button", { type: "submit", class: "btn go" }, "Save");
+  const form = el("form", { method: "dialog" }, el("h2", {}, title), rest.map(make), times.length ? el("div", { class: times.length > 1 ? "two" : "" }, times.map(make)) : null,
+    el("div", { class: "row2" }, remove ? el("button", { type: "button", class: "iconbtn", title: "Delete", "aria-label": "Delete", onclick: async () => { if (await remove()) done(); } }, ico("trash")) : null,
+      el("button", { type: "button", class: "btn", onclick: () => leave() }, "Cancel"), ok));
+  const d = el("dialog", { class: "edit" }, form), done = () => { d.close(); d.remove(); };
+  const leave = async () => { if (!Object.keys(inputs).some((k) => inputs[k].value !== first[k]) || await ask("Leave without saving?", "Your changes will be lost.", "Leave")) done(); };
+  d.addEventListener("cancel", (e) => { e.preventDefault(); leave(); });
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const v = Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, i.value.trim()]));
+    if (!v.name) { inputs.name.focus(); toast("Give it a name first."); return; }
+    ok.disabled = true;
+    if (await save(v)) done(); else ok.disabled = false;
+  });
+  document.body.append(d);
+  d.showModal();
+  if (matchMedia("(hover: hover)").matches || !inputs.name.value) inputs.name.focus(); else inputs.name.blur();
+  return inputs;
+}
+function editReminder(r) {
+  edit({ title: r ? "Reminder" : "New reminder", fields: [["name", "What", "text", r?.summary], ["about", "Details", "text+", r?.description], ["due", "When (optional)", "datetime-local", r?.due ? local(date(r.due)) : ""]],
+    save: async (v) => {
+      const due = v.due ? v.due + ":00" : null;
+      const ok = await change(r ? { list_type: "reminders", action: "update", id: null, item: r.summary, new_item: v.name, description: v.about, due } : { list_type: "reminders", action: "add", item: v.name, description: v.about, due });
+      if (ok && r?.due && !due) toast("Saved, but the old date stays. Jarvis can change a date, not remove it.");
+      return ok;
+    },
+    remove: r && (async () => await ask(`Delete "${r.summary}"?`, "This can't be undone.", "Delete") && change({ list_type: "reminders", action: "remove", item: r.summary })) });
+}
+function newEvent() {
+  const s = new Date();
+  if (day) { const d = new Date(day); s.setFullYear(d.getFullYear(), d.getMonth(), d.getDate()); }
+  s.setMinutes(s.getMinutes() > 30 ? 60 : 30, 0, 0);
+  const f = edit({ title: "New appointment", fields: [["name", "What", "text", ""], ["start", "Starts", "datetime-local", local(s)], ["end", "Ends", "datetime-local", local(+s + 36e5)]],
+    save: (v) => { if (!v.start || !v.end || v.end <= v.start) { toast("It has to end after it starts."); return false; } return change({ summary: v.name, start: v.start + ":00", end: v.end + ":00" }, "/api/calendar/add"); } });
+  let was = +new Date(f.start.value);
+  f.start.addEventListener("change", () => { const now = +new Date(f.start.value), end = +new Date(f.end.value); if (now && end) f.end.value = local(end + now - was); was = now || was; });
+}
+/* ---- one note: read it as Markdown, tick its boxes, or write */
+const fence = /^\s*(```|~~~)/, item = /^(\s*)([-*+]|\d+[.)])\s+/, box = /^(\s*(?:[-*+]|\d+[.)])\s+)\[([ xX])\](?=\s|$)/;
+const clean = (t) => String(t ?? "").replace(/\r\n?|[\u2028\u2029\u0085\v\f]/g, "\n");        // every kind of line break some apps use
+
+/* Markdown drops extra blank lines, and turns an indented line into code. Here both stay the way they were typed. */
+function keepShape(text) {
+  let code = false, list = false, blank = 0;
+  const out = [];
+  for (const line of text.split("\n")) {
+    if (fence.test(line)) code = !code;
+    if (code || fence.test(line)) { while (blank) { out.push(""); blank--; } out.push(line); continue; }
+    if (!line.trim()) { blank++; continue; }
+    const starts = item.test(line), indent = /^[ \t]*/.exec(line)[0];
+    if (!starts && list && !indent && !blank) out.push("");                // a plain line right after a list is its own line, not part of the last item
+    if (!starts && (!indent || blank > 1)) list = false;
+    if (blank) { out.push(""); if (!list && !starts) for (; blank > 1; blank--) out.push("\u00a0", ""); blank = 0; }
+    list = list || starts;
+    out.push(list ? line : indent.replace(/\t/g, "\u2003\u2003").replace(/ /g, "\u00a0") + line.slice(indent.length).replace(/\t/g, "\u2003\u2003"));
+  }
+  return out.join("\n");
+}
+let ready = false;
+function render(text) {
+  const body = el("div", { class: "body live" });
+  if (!window.marked) { body.style.whiteSpace = "pre-wrap"; body.textContent = text; return body; }
+  if (!ready) { marked.use({ gfm: true, breaks: true, renderer: { html: (t) => (typeof t === "string" ? t : t.raw ?? t.text).replace(/[&<>]/g, (x) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[x])) } }); ready = true; }
+  body.innerHTML = marked.parse(keepShape(text));
+  body.querySelectorAll("a[href]").forEach((a) => { if (/^(https?:|mailto:|tel:)/i.test(a.getAttribute("href"))) { a.target = "_blank"; a.rel = "noopener noreferrer"; } else a.removeAttribute("href"); });
+  body.querySelectorAll("table").forEach((t) => { const w = el("div", { class: "table" }); t.replaceWith(w); w.append(t); });
+  if (window.Prism) body.querySelectorAll("pre code[class*=language-]").forEach((x) => Prism.highlightElement(x));
+  return body;
+}
+/* The lines that hold a tick box, in order, so the third box on screen is the third one in the text. */
+function boxes(text) {
+  let code = false;
+  return text.split("\n").reduce((found, line, n) => { if (fence.test(line)) code = !code; else if (!code && box.test(line)) found.push(n); return found; }, []);
+}
+const body = async (id) => clean((await api(`/api/notes/one?id=${encodeURIComponent(id)}`)).content);
+
+async function openNote(n) {
+  let text;
+  try { text = await body(n.id); }
+  catch { toast("Couldn't open that note, so nothing was changed. Try again."); return; }      // never show it empty: saving would wipe it
+  sheet(n, text);
+}
+function sheet(note, saved) {
+  let n = note, busy = Promise.resolve();
+  const d = el("dialog", { class: "note", "aria-label": n ? n.summary : "New note" });
+  const close = () => { d.close(); d.remove(); document.body.classList.remove("typing"); };
+  const put = (title, text) => change(n ? { list_type: "notes", action: "update", id: n.id, item: n.summary, new_item: title, description: text, due: null } : { list_type: "notes", action: "add", item: title, description: text, due: null });
+  const button = (icon, label, run) => el("button", { type: "button", class: "iconbtn", title: label, "aria-label": label, onclick: run }, ico(icon));
+  let leave = close;
+
+  function read() {
+    leave = close;
+    document.body.classList.remove("typing");
+    const view = saved.trim() ? render(saved) : el("p", { class: "none", style: "margin:0" }, "This note is empty."), lines = boxes(saved), ticks = [...view.querySelectorAll("li > input[type=checkbox], li > p > input[type=checkbox]")];
+    if (ticks.length === lines.length) ticks.forEach((t, k) => {
+      const li = t.closest("li");
+      t.disabled = false;
+      li.classList.toggle("done", t.checked);
+      li.addEventListener("click", (e) => {
+        if (e.target.closest("a") || e.target.closest("li") !== li || String(getSelection())) return;
+        if (e.target !== t) t.checked = !t.checked;
+        li.classList.toggle("done", t.checked);
+        const want = t.checked;
+        busy = busy.then(() => tick(lines[k], want));
+      });
+    });
+    const at = d.querySelector(".sheet")?.scrollTop || 0;
+    d.replaceChildren(el("div", { class: "note-top" }, button("back", "Back to your notes", close), el("span", { class: "gap" }),
+        button("trash", "Delete", async () => { if (await ask(`Delete "${n.summary}"?`, "It's deleted from Nextcloud too.", "Delete") && await change({ list_type: "notes", action: "remove", id: n.id })) close(); }),
+        el("button", { type: "button", class: "word", onclick: write }, ico("pencil", true), "Edit")),
+      el("div", { class: "sheet" }, el("h2", {}, n.summary || "Untitled"), view));
+    d.querySelector(".sheet").scrollTop = at;
+  }
+  /* A tick is saved straight away, onto the note as it is now, so a change from another device isn't lost. */
+  async function tick(line, on) {
+    const was = saved.split("\n")[line];
+    try {
+      const now = await body(n.id), all = now.split("\n");
+      if (all[line] !== was) { saved = now; read(); toast("This note was changed somewhere else, so here's the latest."); return; }
+      all[line] = was.replace(box, `$1[${on ? "x" : " "}]`);
+      await api("/api/todo/manage", { list_type: "notes", action: "update", id: n.id, item: n.summary, new_item: n.summary, description: all.join("\n"), due: null });
+      saved = all.join("\n");
+    } catch (e) { toast(`That tick wasn't saved: ${e.message}`); read(); }
+  }
+
+  function write() {
+    const title = el("input", { type: "text", placeholder: "Title", "aria-label": "Title", enterkeyhint: "next" }), area = el("textarea", { placeholder: "Write here. Enter, tabs and Markdown are kept.", "aria-label": "Note", spellcheck: "true" });
+    title.value = n?.summary || ""; area.value = saved;
+    const dirty = () => area.value !== saved || title.value.trim() !== (n?.summary || "");
+    leave = async () => { if (!dirty() || await ask("Leave without saving?", "Your changes will be lost.", "Leave")) n ? read() : close(); };
+    const ok = el("button", { type: "button", class: "save" }, "Save");
+    ok.addEventListener("click", async () => {
+      const name = title.value.trim() || (n ? "" : area.value.trim().split("\n")[0].replace(/^[#>\-*+\s]+/, "").slice(0, 80));
+      if (!name) { title.focus(); toast("Give it a title first."); return; }
+      if (n && !dirty()) { read(); return; }
+      ok.disabled = true;
+      try {
+        await busy;
+        if (n && area.value !== saved && await body(n.id) !== saved && !await ask("Replace the newer version?", "This note was changed somewhere else while you were writing.", "Replace it")) return;
+        if (!await put(name, area.value)) return;
+        if (!n) { close(); toast("Saved"); return; }
+        n = { ...n, summary: name }; saved = area.value; read();
+      } catch (e) { toast(`That wasn't saved: ${e.message}`); }
+      finally { ok.disabled = false; }
+    });
+    helpers(area);
+    const act = (icon, label, run) => { const b = button(icon, label, () => { run(area); area.focus({ preventScroll: true }); }); b.addEventListener("pointerdown", (e) => e.preventDefault()); return b; };      // keeps the keyboard open
+    d.replaceChildren(el("div", { class: "note-top" }, button("close", "Close without saving", () => leave()), el("span", { class: "gap" }), ok),
+      el("div", { class: "marks", role: "toolbar", "aria-label": "Formatting" }, act("checks", "Tick list", (a) => prefix(a, "- [ ] ")), act("list", "List", (a) => prefix(a, "- ")), act("heading", "Heading", (a) => prefix(a, "## ")),
+        act("bold", "Bold", bold), act("indent", "Indent", (a) => shift(a, 1)), act("outdent", "Move back", (a) => shift(a, -1))),
+      el("div", { class: "write" }, title, area));
+    title.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); area.focus(); } });
+    if (n) { area.focus({ preventScroll: true }); area.setSelectionRange(0, 0); area.scrollTop = 0; } else title.focus();
+  }
+  d.addEventListener("cancel", (e) => { e.preventDefault(); leave(); });
+  document.body.append(d);
+  d.showModal();
+  n ? read() : write();
+}
+
+/* ---- typing helpers. execCommand keeps Undo working, which setting the text directly would not. */
+function type(a, from, to, text) { a.focus({ preventScroll: true }); a.setSelectionRange(from, to); if (!document.execCommand(text ? "insertText" : "delete", false, text)) a.setRangeText(text, from, to, "end"); }
+function lines(a) {                                         // the whole lines the selection touches
+  const v = a.value, from = v.lastIndexOf("\n", a.selectionStart - 1) + 1, end = v.indexOf("\n", Math.max(a.selectionEnd - (a.selectionEnd > a.selectionStart && v[a.selectionEnd - 1] === "\n" ? 1 : 0), from));
+  return [from, end < 0 ? v.length : end];
+}
+function edited(a, change2) {
+  const [from, to] = lines(a), old = a.value.slice(from, to), one = a.selectionStart === a.selectionEnd, caret = a.selectionStart, next = old.split("\n").map(change2).join("\n");
+  if (next === old) return;
+  type(a, from, to, next);
+  if (one) { const at = Math.max(from, caret + next.length - old.length); a.setSelectionRange(at, at); } else a.setSelectionRange(from, from + next.length);
+}
+const START = /^(\s*)(?:[-*+]\s+\[[ xX]\]\s+|[-*+]\s+|\d+[.)]\s+|#{1,6}\s+)?/;
+function prefix(a, mark) {                                  // press again to take it off
+  const [from, to] = lines(a), all = a.value.slice(from, to).split("\n"), full = all.filter((l) => l.trim()), off = full.length && full.every((l) => l.trimStart().startsWith(mark) && !(mark === "- " && box.test(l)));
+  edited(a, (l) => (!l.trim() && all.length > 1 ? l : l.replace(START, off ? "$1" : `$1${mark}`)));
+}
+const shift = (a, way) => edited(a, (l) => (way > 0 ? (item.test(l) ? "    " : "\t") + l : l.replace(/^(\t| {1,4})/, "")));
+function bold(a) {
+  const s = a.selectionStart, e = a.selectionEnd, t = a.value.slice(s, e);
+  if (/^\*\*[\s\S]+\*\*$/.test(t)) { type(a, s, e, t.slice(2, -2)); a.setSelectionRange(s, e - 4); return; }
+  type(a, s, e, `**${t}**`); a.setSelectionRange(s + 2, e + 2);
+}
+function helpers(a) {
+  a.addEventListener("beforeinput", (e) => {                // Enter carries a list on, and ends it on an empty line
+    if (e.inputType !== "insertLineBreak" && e.inputType !== "insertParagraph" || a.selectionStart !== a.selectionEnd) return;
+    const at = a.selectionStart, from = a.value.lastIndexOf("\n", at - 1) + 1, line = a.value.slice(from, at), m = /^(\s*)([-*+]|\d+)([.)]?)(\s+)(\[[ xX]\]\s+)?/.exec(line);
+    if (!m || (/\d/.test(m[2]) !== !!m[3])) { const pad = /^[ \t]+/.exec(line); if (pad && line.trim()) { e.preventDefault(); type(a, at, at, "\n" + pad[0]); } return; }
+    e.preventDefault();
+    if (line.length === m[0].length) { type(a, from, at, ""); return; }
+    type(a, at, at, "\n" + m[1] + (m[3] ? +m[2] + 1 + m[3] : m[2]) + m[4] + (m[5] ? "[ ] " : ""));
+  });
+  a.addEventListener("keydown", (e) => {
+    if (e.key === "Tab" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      e.preventDefault();
+      const [from] = lines(a), inList = item.test(a.value.slice(from, lines(a)[1]));
+      if (e.shiftKey) shift(a, -1); else if (inList || a.selectionStart !== a.selectionEnd) shift(a, 1); else type(a, a.selectionStart, a.selectionEnd, "\t");
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") { e.preventDefault(); bold(a); }
+  });
+}
+/* Keep the page above the phone's keyboard. */
+const seen = window.visualViewport;
+if (seen) {
+  const size = () => {
+    if (seen.scale > 1.01) return;
+    const root = document.documentElement.style;
+    root.setProperty("--app-h", Math.round(seen.height) + "px"); root.setProperty("--app-top", Math.round(seen.offsetTop) + "px");
+    document.body.classList.toggle("typing", innerHeight - seen.height > 120 && !!document.querySelector("dialog.note"));
+  };
+  seen.addEventListener("resize", size); seen.addEventListener("scroll", size); size();
+}
+$("addReminder").onclick = () => editReminder();
+$("addEvent").onclick = newEvent;
+$("openCal").onclick = calendar;
+$("addNote").onclick = () => sheet(null, "");
+$("find").addEventListener("input", () => data && drawNotes());
+load();
+setInterval(() => { if (!document.hidden) load(); }, 15000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) load(); });
+})();
+</script>
+</body>
+</html>

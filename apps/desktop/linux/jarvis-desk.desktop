@@ -1,0 +1,23 @@
+[Desktop Entry]
+Type=Application
+Name=Jarvis
+Comment=Chat, voice, notes, home and all the other pages
+Exec=AppRun --home
+Icon=jarvis-desk
+Categories=Utility;
+StartupNotify=false
+StartupWMClass=jarvis-desk
+X-AppImage-Version=@VERSION@
+Actions=voice;settings;quit;
+
+[Desktop Action voice]
+Name=Talk to Jarvis
+Exec=AppRun --toggle
+
+[Desktop Action settings]
+Name=Settings
+Exec=AppRun --settings
+
+[Desktop Action quit]
+Name=Quit
+Exec=AppRun --quit

@@ -10,6 +10,8 @@ It never deletes anything you already have in .env: existing values are shown
 as defaults (press Enter to keep them), and keys it doesn't ask about are kept.
 Only the Python standard library is used, so it runs before `pip install`.
 """
+import getpass
+import hashlib
 import json
 import os
 import re
@@ -23,6 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ENV_PATH = os.path.join(HERE, ".env")
 EXAMPLE_PATH = os.path.join(HERE, ".env.example")
 
+TOKENS = ("JARVIS_SECRET_KEY", "JARVIS_API_TOKEN", "JARVIS_VOICE_TOKEN", "JARVIS_CAMERA_TOKEN", "AGENT_TOKEN")
 SLOTS = [  # (prefix, ui slot, description)
     ("DEVICE1", "heavy", "your main GPU PC"),
     ("DEVICE2", "light", "a second GPU PC"),
@@ -38,7 +41,9 @@ def load_env(path):
     for line in open(path, encoding="utf-8"):
         m = re.match(r"^\s*([A-Z0-9_]+)\s*=(.*)$", line)
         if m:
-            v = re.sub(r"\s+#.*$", "", m.group(2)).strip().strip('"').strip("'")
+            v = m.group(2).strip()
+            q = re.match(r"""(['"])(.*?)\1""", v)
+            v = q.group(2) if q else re.sub(r"(^|\s+)#.*$", "", v).strip()
             vals[m.group(1)] = v
     return vals
 
@@ -54,7 +59,7 @@ def save_env(updates):
         m = re.match(r"^(\s*)([A-Z0-9_]+)(\s*=)(.*)$", line)
         if m and m.group(2) in updates:
             key = m.group(2)
-            comment = re.search(r"(\s+#.*)$", m.group(4))
+            comment = re.search(r"(\s+#\s.*)$", m.group(4))
             val = _quote(updates[key])
             out.append(f"{m.group(1)}{key}{m.group(3)}{val}{comment.group(1) if comment else ''}")
             seen.add(key)
@@ -65,17 +70,21 @@ def save_env(updates):
         out.append("")
         out.append("# --- added by setup.py ---")
         out.extend(f"{k}={_quote(updates[k])}" for k in extra)
-    with open(ENV_PATH, "w", encoding="utf-8") as f:
+    fd = os.open(ENV_PATH + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)      # secrets: only you may read it
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write("\n".join(out) + "\n")
-    try:
-        os.chmod(ENV_PATH, 0o600)          # secrets: owner read/write only
-    except OSError:
-        pass
+    os.replace(ENV_PATH + ".new", ENV_PATH)
 
 
 def _quote(v):
     v = "" if v is None else str(v)
-    return f'"{v}"' if (" #" in v or v.startswith("#")) else v
+    return f"'{v}'" if re.search(r"[\s#$'\"]", v) and "'" not in v else f'"{v}"' if "'" in v else v
+
+
+def hashed(password):
+    """What is kept instead of the password. The server checks it with werkzeug, which writes them the same way."""
+    salt, rounds = secrets.token_hex(8), 1_000_000
+    return f"pbkdf2:sha256:{rounds}${salt}${hashlib.pbkdf2_hmac('sha256', password.encode(), salt.encode(), rounds).hex()}"
 
 
 # ----------------------------------------------------------------------- prompts
@@ -83,7 +92,8 @@ def ask(prompt, default="", secret=False, required=False):
     shown = ("*" * 6 if secret and default else default)
     while True:
         try:
-            raw = input(f"  {prompt}" + (f" [{shown}]" if shown else "") + ": ").strip()
+            text = f"  {prompt}" + (f" [{shown}]" if shown else "") + ": "
+            raw = (getpass.getpass(text) if secret and sys.stdin.isatty() else input(text)).strip()
         except EOFError:
             raw = ""
         val = raw or default
@@ -157,21 +167,22 @@ def lan_ip():
 def step_basics(env, up):
     section("1/5  Assistant + server")
     up["JARVIS_ASSISTANT_NAME"] = ask("Assistant name", env.get("JARVIS_ASSISTANT_NAME", "Jarvis"))
+    up["JARVIS_ADDRESS"] = ask("How should it speak to you? sir, ma'am, boss, or nothing at all", env.get("JARVIS_ADDRESS", ""))
     up["JARVIS_WAKE_WORD"] = ask("Wake word", env.get("JARVIS_WAKE_WORD", "jarvis")).lower()
-    up["JARVIS_TIMEZONE"] = ask("Timezone (e.g. Europe/London)", env.get("JARVIS_TIMEZONE", "UTC"))
+    up["JARVIS_TIMEZONE"] = ask("Timezone (e.g. Europe/London)", env.get("JARVIS_TIMEZONE") or "UTC")
     up["JARVIS_DEFAULT_LOCATION"] = ask("Your city, country", env.get("JARVIS_DEFAULT_LOCATION", ""))
     up["JARVIS_HOST_IP"] = ask("LAN IP of THIS machine", env.get("JARVIS_HOST_IP") or lan_ip())
     up["JARVIS_HTTP_PORT"] = ask("Web UI port", env.get("JARVIS_HTTP_PORT", "5006"))
-    for key in ("JARVIS_SECRET_KEY", "JARVIS_API_TOKEN", "AGENT_TOKEN"):
+    for key in TOKENS:
         cur = env.get(key, "")
         if not cur or cur.startswith("change-me"):
             up[key] = secrets.token_urlsafe(32)
-    print("    generated JARVIS_SECRET_KEY / JARVIS_API_TOKEN / AGENT_TOKEN where missing")
+    print("    made the secret key and the tokens that were missing")
 
 
 def step_users(env, up):
     section("2/5  Users")
-    print("  Each user logs into the web UI with a username + PIN.")
+    print("  Each person signs in with a name and a password. Only a hash of the password is kept.")
     users = dict(p.split(":", 1) for p in env.get("JARVIS_USERS", "").split(",") if ":" in p)
     names = dict(p.split(":", 1) for p in env.get("JARVIS_USER_NAMES", "").split(",") if ":" in p)
     users = {k: v for k, v in users.items() if not v.startswith("change")}
@@ -184,16 +195,17 @@ def step_users(env, up):
         if not re.fullmatch(r"[a-z0-9_.-]+", u):
             print("    use letters, numbers, . _ - only")
             continue
-        pin = ask("PIN / password (6+ chars)", secret=True, required=True)
-        if len(pin) < 6:
+        pw = ask("Password (10 or more characters)", secret=True, required=True)
+        if len(pw) < 10:
             print("    too short")
             continue
-        users[u] = pin
+        users[u] = hashed(pw)
         names[u] = ask("Name the assistant should call them", u.capitalize())
+    users = {k: v if v.startswith(("pbkdf2:", "scrypt:")) else hashed(v) for k, v in users.items()}      # older files held the password itself
     up["JARVIS_USERS"] = ",".join(f"{k}:{v}" for k, v in users.items())
     up["JARVIS_USER_NAMES"] = ",".join(f"{k}:{names.get(k, k.capitalize())}" for k in users)
     first = next(iter(users))
-    up["JARVIS_DEFAULT_USER"] = ask("Owner (voice/phone chats belong to)", env.get("JARVIS_DEFAULT_USER") or first)
+    up["JARVIS_DEFAULT_USER"] = ask("Who owns this home? (mail, files, PCs and restart are theirs only)", env.get("JARVIS_DEFAULT_USER") or first)
     up["JARVIS_OWNER_PROFILE"] = ask("One line about the owner (optional)", env.get("JARVIS_OWNER_PROFILE", ""))
 
 
@@ -321,7 +333,7 @@ def check(env):
     users = [p for p in env.get("JARVIS_USERS", "").split(",") if ":" in p]
     line(bool(users) and not any(p.split(":", 1)[1].startswith("change") for p in users),
          "Users", f"{len(users)} configured" if users else "none — run: python setup.py")
-    for key in ("JARVIS_SECRET_KEY", "JARVIS_API_TOKEN", "AGENT_TOKEN"):
+    for key in TOKENS:
         line(bool(env.get(key)) and not env[key].startswith("change"), key)
     print()
 
@@ -347,7 +359,7 @@ def main():
     save_env(up)
     print(f"\nSaved {len(up)} settings to {ENV_PATH} (permissions 600).")
     check(load_env(ENV_PATH))
-    print("Start Jarvis with:  python jarvis_server.py   (or: docker compose up -d)")
+    print("Start Jarvis with:  python server/jarvis_server.py   (or: docker compose up -d)")
 
 
 if __name__ == "__main__":

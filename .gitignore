@@ -1,28 +1,45 @@
-# --- secrets: never commit ---
+# --- secrets and keys: never commit ---
 .env
 .env.*
 !.env.example
 *.pem
 *.key
 *.crt
-creds*.json
-token*.pickle
+*.p12
+*.jks
+*.keystore
+key.pass
+mine.json
 config/*.json
 !config/*.example.json
 
-# --- runtime data (chats, memory, generated media) ---
+# --- your chats, files and models ---
+data/
 *.db
 *.db-journal
-generated/
-recordings/
-ha_www/
-screen_watches.json
-static/jarvis.mp3
+*.db-wal
+*.db-shm
 *.log
+voice/models/
+meetings/jobs/
+meetings/models/
+meetings/config.json
 
-# --- Python / OS ---
+# --- builds ---
+dist/
+build/
+out/
+*.apk
+*.AppImage
+*.dmg
+*.exe
+
+# --- Python, system ---
 __pycache__/
-*.pyc
-.venv/
+.pytest_cache/
+.venv*/
 venv/
 .DS_Store
+.idea/
+.vscode/
+.private-words

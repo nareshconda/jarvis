@@ -1,0 +1,1770 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>JARVIS — Full-Duplex Voice</title>
+  <link rel="icon" href="static/images/home.png" />
+  <meta name="theme-color" content="#03070c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <style>
+    :root {
+      --bg: #03070c;
+      --panel: rgba(7, 17, 28, 0.88);
+      --border: rgba(79, 209, 255, 0.25);
+      --cyan: #4fd1ff;
+      --cyan-soft: #8fe3ff;
+      --gold: #ffd27a;
+      --green: #4ade80;
+      --coral: #ff6b6b;
+      --muted: rgba(143, 227, 255, 0.55);
+      --text: #e6f8ff;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background: radial-gradient(circle at 50% 25%, #071829 0%, var(--bg) 70%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+    }
+    .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+
+    .banner-warn {
+      display: none;
+      background: rgba(255, 107, 107, 0.16);
+      border-bottom: 1px solid rgba(255, 107, 107, 0.45);
+      color: #ffd4d4;
+      padding: 10px 16px;
+      font-size: 13px;
+      text-align: center;
+    }
+    .banner-warn a { color: var(--gold); font-weight: 600; }
+
+    .layout {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 20px 18px 36px;
+      display: grid;
+      grid-template-columns: 1fr 390px;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(12px);
+    }
+
+    .stage {
+      padding: 22px 22px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      position: relative;
+    }
+    .nav-wrap { position: relative; }
+    .brand {
+      letter-spacing: 0.32em;
+      font-size: 15px;
+      color: #bff1ff;
+      text-shadow: 0 0 10px rgba(79, 209, 255, 0.55);
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .brand:hover { color: #fff; }
+    .nav-menu {
+      display: none;
+      position: absolute;
+      top: 32px;
+      left: 0;
+      min-width: 235px;
+      background: rgba(3, 10, 16, 0.96);
+      border: 1px solid rgba(79, 209, 255, 0.35);
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
+      z-index: 20;
+    }
+    .nav-menu.show { display: block; }
+    .nav-menu a {
+      display: block;
+      padding: 11px 15px;
+      color: var(--cyan-soft);
+      text-decoration: none;
+      font-size: 13px;
+      border-bottom: 1px solid rgba(79, 209, 255, 0.1);
+    }
+    .nav-menu a:last-child { border-bottom: none; }
+    .nav-menu a:hover, .nav-menu a.here {
+      background: rgba(79, 209, 255, 0.15);
+      color: #fff;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      font-size: 12px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      border: 1px solid var(--border);
+      background: rgba(3, 12, 20, 0.8);
+      color: var(--cyan-soft);
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #64748b;
+    }
+    .badge[data-state="listening"] { border-color: rgba(79, 209, 255, 0.6); color: var(--cyan); }
+    .badge[data-state="listening"] .dot { background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
+    .badge[data-state="user_speaking"] { border-color: rgba(74, 222, 128, 0.75); color: var(--green); }
+    .badge[data-state="user_speaking"] .dot { background: var(--green); box-shadow: 0 0 12px var(--green); }
+    .badge[data-state="thinking"] { border-color: rgba(255, 210, 122, 0.7); color: var(--gold); }
+    .badge[data-state="thinking"] .dot { background: var(--gold); box-shadow: 0 0 10px var(--gold); }
+    .badge[data-state="speaking"] { border-color: rgba(255, 210, 122, 0.9); color: #ffe7b0; }
+    .badge[data-state="speaking"] .dot { background: var(--gold); box-shadow: 0 0 14px var(--gold); }
+    .badge[data-state="interrupted"] { border-color: rgba(255, 107, 107, 0.85); color: var(--coral); }
+    .badge[data-state="interrupted"] .dot { background: var(--coral); box-shadow: 0 0 12px var(--coral); }
+
+    .orb-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 2px 0;
+    }
+    canvas#orb {
+      width: 200px;
+      height: 200px;
+      cursor: pointer;
+    }
+    .live-partial {
+      min-height: 20px;
+      font-size: 13px;
+      font-style: italic;
+      color: var(--green);
+      text-align: center;
+      max-width: 90%;
+    }
+    .hint {
+      font-size: 12px;
+      color: var(--muted);
+      letter-spacing: 0.05em;
+      margin-top: 2px;
+      text-align: center;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 9px;
+      justify-content: center;
+    }
+    button {
+      background: rgba(14, 34, 53, 0.85);
+      color: var(--text);
+      border: 1px solid rgba(79, 209, 255, 0.38);
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    button:hover {
+      border-color: var(--cyan);
+      box-shadow: 0 0 14px rgba(79, 209, 255, 0.25);
+    }
+    button.primary {
+      background: linear-gradient(180deg, rgba(31, 107, 148, 0.65), rgba(12, 45, 68, 0.9));
+      border-color: var(--cyan);
+    }
+    button.active-mic {
+      background: linear-gradient(180deg, rgba(22, 118, 74, 0.6), rgba(10, 52, 34, 0.9));
+      border-color: var(--green);
+      color: #d8ffe6;
+    }
+    button.active-interject {
+      border-color: rgba(255, 210, 122, 0.75);
+      color: var(--gold);
+      background: rgba(65, 48, 12, 0.45);
+    }
+    button.danger {
+      border-color: rgba(255, 107, 107, 0.5);
+      color: #ffc9c9;
+    }
+    button.danger:hover {
+      border-color: var(--coral);
+      box-shadow: 0 0 14px rgba(255, 107, 107, 0.3);
+    }
+
+    .transcript-box {
+      border-top: 1px solid rgba(79, 209, 255, 0.15);
+      padding-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .feed {
+      height: 300px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      padding-right: 4px;
+    }
+    .msg {
+      padding: 10px 13px;
+      border-radius: 10px;
+      font-size: 14px;
+      line-height: 1.48;
+      max-width: 92%;
+    }
+    .msg.user {
+      align-self: flex-end;
+      background: rgba(79, 209, 255, 0.13);
+      border: 1px solid rgba(79, 209, 255, 0.32);
+    }
+    .msg.assistant {
+      align-self: flex-start;
+      background: rgba(255, 210, 122, 0.08);
+      border: 1px solid rgba(255, 210, 122, 0.25);
+    }
+    .msg-meta {
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .pill {
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-size: 10px;
+      background: rgba(79, 209, 255, 0.14);
+      color: var(--cyan-soft);
+    }
+    .pill.int {
+      background: rgba(255, 107, 107, 0.2);
+      color: #ffb3b3;
+    }
+    .pill.cutin {
+      background: rgba(255, 210, 122, 0.22);
+      color: var(--gold);
+    }
+
+    .text-row {
+      display: flex;
+      gap: 8px;
+    }
+    .text-row input {
+      flex: 1;
+      background: rgba(3, 10, 17, 0.85);
+      border: 1px solid rgba(79, 209, 255, 0.28);
+      border-radius: 9px;
+      padding: 9px 12px;
+      color: var(--text);
+      font-size: 13px;
+      outline: none;
+    }
+    .text-row input:focus { border-color: var(--cyan); }
+
+    details.debug-card { padding: 16px 18px; }
+    details.debug-card summary {
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--cyan-soft);
+      user-select: none;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    details.debug-card summary::-webkit-details-marker { display: none; }
+    .debug-body {
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      font-size: 12px;
+    }
+    .kv-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .metric {
+      background: rgba(3, 10, 17, 0.78);
+      border: 1px solid rgba(79, 209, 255, 0.18);
+      border-radius: 9px;
+      padding: 8px 10px;
+    }
+    .metric .k { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; }
+    .metric .v { font-size: 15px; font-weight: 600; color: var(--text); margin-top: 3px; }
+    .metric.highlight .v { color: var(--gold); }
+
+    .vad-meter-wrap {
+      background: rgba(3, 10, 17, 0.78);
+      border: 1px solid rgba(79, 209, 255, 0.18);
+      border-radius: 9px;
+      padding: 10px;
+    }
+    .vad-track {
+      position: relative;
+      height: 10px;
+      background: rgba(255, 255, 255, 0.07);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .vad-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--cyan), var(--green));
+      transition: width 0.06s linear;
+    }
+    .vad-mark {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: rgba(255, 210, 122, 0.85);
+    }
+    .vad-mark.barge { background: rgba(255, 107, 107, 0.9); }
+
+    .sliders {
+      background: rgba(3, 10, 17, 0.78);
+      border: 1px solid rgba(79, 209, 255, 0.18);
+      border-radius: 9px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .slider-row {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .slider-row label {
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font-size: 11px;
+    }
+    .slider-row input[type="range"] { width: 100%; accent-color: var(--cyan); }
+
+    .event-log {
+      background: rgba(2, 7, 12, 0.92);
+      border: 1px solid rgba(79, 209, 255, 0.16);
+      border-radius: 8px;
+      padding: 8px 10px;
+      height: 145px;
+      overflow-y: auto;
+      font-size: 11px;
+      line-height: 1.45;
+      color: #9ddcf5;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div id="insecureBanner" class="banner-warn"></div>
+
+  <div class="layout">
+    <section class="card stage">
+      <div class="topbar">
+        <div class="nav-wrap" id="navWrap">
+          <div class="brand mono" id="brandToggle" title="Jarvis Navigation">
+            <span>JARVIS // DUPLEX</span>
+            <span style="font-size:11px; opacity:0.75;">▾</span>
+          </div>
+          <nav class="nav-menu mono" id="navMenu">
+            <a href="#" data-nav="">Jarvis Chat</a>
+            <a href="#" data-nav="/notes">Notes &amp; Reminders</a>
+            <a href="#" data-nav="/kiosk">Kiosk Stream</a>
+            <a href="#" class="here" data-nav="/voice">Duplex Voice</a>
+            <a href="#" data-nav="/voice-hud">3D Brain HUD</a>
+            <a href="#" id="navHA">HA Control Center</a>
+          </nav>
+        </div>
+
+        <div id="stateBadge" class="badge mono" data-state="disconnected">
+          <span class="dot"></span>
+          <span id="stateText">CONNECTING</span>
+        </div>
+      </div>
+
+      <div class="orb-wrap">
+        <canvas id="orb" width="420" height="420" title="Click to Start or Mute Microphone"></canvas>
+        <div id="livePartial" class="live-partial"></div>
+        <div id="orbHint" class="hint">Click "Start Mic" for full-duplex hands-free voice (Brain + Home Assistant + Nextcloud active)</div>
+      </div>
+
+      <div class="controls">
+        <button id="btnMic" class="primary" type="button">Start Mic</button>
+        <button id="btnDeskMute" type="button" style="display:none" title="Fully mute: wake word OFF and the microphone released (for meetings)">Mute Desk Mic</button>
+        <button id="btnSttMode" type="button" title="Switch between 100% local Apple Metal Whisper Large-v3-Turbo and Chrome/Apple native en-GB recognizer (same as /voice)">STT: Local Turbo</button>
+        <button id="btnInterject" class="active-interject" type="button" title="Let Jarvis cut in mid-sentence when you state a wrong fact or ask it to interrupt you">Jarvis Interrupts Me: ON</button>
+        <button id="btnBarge" class="danger" type="button" title="Stop Jarvis speaking immediately (Esc)">Interrupt (Esc)</button>
+        <button id="btnReset" type="button" title="Clear session buffer">Reset Context</button>
+      </div>
+
+      <div class="transcript-box">
+        <div id="feed" class="feed"></div>
+        <form id="textForm" class="text-row" autocomplete="off">
+          <input id="textInput" type="text" placeholder="Type a command or question (HA, Nextcloud, Brain, TTS)..." />
+          <button type="submit">Send</button>
+        </form>
+      </div>
+    </section>
+
+    <details class="card debug-card" open>
+      <summary class="mono">
+        <span>Debug &amp; Latency Panel</span>
+        <span id="wsSummary" style="font-size:11px; color:var(--muted);">WS: ...</span>
+      </summary>
+
+      <div class="debug-body">
+        <div class="kv-grid mono">
+          <div class="metric">
+            <div class="k">STT (Whisper)</div>
+            <div class="v" id="latStt">— ms</div>
+          </div>
+          <div class="metric">
+            <div class="k">Brain / LLM 1st</div>
+            <div class="v" id="latLlm">— ms</div>
+          </div>
+          <div class="metric">
+            <div class="k">TTS 1st Audio</div>
+            <div class="v" id="latTts">— ms</div>
+          </div>
+          <div class="metric highlight">
+            <div class="k">End-to-End Audio</div>
+            <div class="v" id="latE2e">— ms</div>
+          </div>
+        </div>
+
+        <div class="vad-meter-wrap mono">
+          <div style="display:flex; justify-content:space-between; font-size:11px;">
+            <span>Silero VAD Prob: <b id="vadProb">0.00</b></span>
+            <span>RMS: <span id="vadRms">0.000</span> · Buf: <span id="bufSec">0.0s</span></span>
+          </div>
+          <div class="vad-track">
+            <div id="vadFill" class="vad-fill"></div>
+            <div id="markStart" class="vad-mark" style="left:58%;" title="Speech Start Threshold"></div>
+            <div id="markBarge" class="vad-mark barge" style="left:84%;" title="Barge-In Threshold"></div>
+          </div>
+        </div>
+
+        <div class="metric mono" style="font-size:11px; line-height:1.55;">
+          <div>Pipeline: <span id="diagModels" style="color:var(--cyan-soft);">—</span></div>
+          <div>Route: <span id="diagSource" style="color:var(--gold);">jarvis_brain</span></div>
+          <div>AudioCtx: <span id="diagAudio">not started</span></div>
+          <div>Mic AEC / NS / AGC: <span id="diagAec">—</span></div>
+          <div>WS RTT: <span id="diagRtt">—</span></div>
+        </div>
+
+        <div class="sliders mono">
+          <div class="slider-row">
+            <label><span>VAD Start Threshold</span><span id="lblVad">0.58</span></label>
+            <input id="rngVad" type="range" min="0.20" max="0.85" step="0.02" value="0.58" />
+          </div>
+          <div class="slider-row">
+            <label><span>Barge-In Threshold</span><span id="lblBarge">0.84</span></label>
+            <input id="rngBarge" type="range" min="0.30" max="0.95" step="0.02" value="0.84" />
+          </div>
+          <div class="slider-row">
+            <label><span>End-of-Speech Silence</span><span id="lblSil">740 ms</span></label>
+            <input id="rngSil" type="range" min="280" max="1400" step="40" value="740" />
+          </div>
+          <div class="slider-row">
+            <label><span>Kokoro TTS Speed</span><span id="lblSpd">1.20x</span></label>
+            <input id="rngSpd" type="range" min="0.85" max="1.55" step="0.05" value="1.20" />
+          </div>
+        </div>
+
+        <div>
+          <div class="mono" style="color:var(--muted); font-size:10px; margin-bottom:4px; text-transform:uppercase;">Live Event Log</div>
+          <div id="eventLog" class="event-log mono"></div>
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <script>
+  (() => {
+    const $ = (id) => document.getElementById(id);
+    const params = new URLSearchParams(location.search);
+    const ROOT = location.pathname.replace(/\/(voice\.html|voice-duplex|voice)\/?$/, "").replace(/\/$/, "");
+
+    // Only the Mac's own kiosk tab (loopback + ?desk=1) is the primary instance that owns mic, speakers and the
+    // voice pipeline. Every other browser is a REMOTE VIEW: it mirrors that instance and controls it via /ws/remote.
+    const IS_LOOPBACK = ["127.0.0.1", "localhost", "::1", "[::1]"].includes(location.hostname);
+    const IS_DESK = (params.get("desk") === "1" || params.get("desk") === "true") && IS_LOOPBACK;
+    const IS_VIEWER = !IS_DESK;
+    const DESK_UI = IS_DESK || IS_VIEWER;
+    if (IS_VIEWER && location.port === "8771") {
+      // :8771 is a separate HTTPS process that does not host the desk session; the remote view needs no mic.
+      location.replace(`http://${location.hostname}:8770${location.pathname}${location.search}`);
+      return;
+    }
+
+    if (!window.isSecureContext && !IS_VIEWER) {
+      const httpsUrl = location.port === "8770"
+        ? `https://${location.hostname}:8771${location.pathname}${location.search}`
+        : `https://${location.hostname}:5446${location.pathname}${location.search}`;
+      const b = $("insecureBanner");
+      b.style.display = "block";
+      b.innerHTML = `Browser security blocks microphone access on plain HTTP LAN URLs. Open <a href="${httpsUrl}">${httpsUrl}</a>, or your own https address for Jarvis.`;
+    }
+
+    // Navigation menu (works on Cloudflare, LAN, and HA Ingress)
+    $("brandToggle").addEventListener("click", (e) => {
+      e.stopPropagation();
+      $("navMenu").classList.toggle("show");
+    });
+    document.addEventListener("click", (e) => {
+      if (!e.target.closest("#navWrap")) $("navMenu").classList.remove("show");
+    });
+    document.querySelectorAll("#navMenu a[data-nav]").forEach((a) => {
+      a.addEventListener("click", (e) => {
+        e.preventDefault();
+        const p = a.getAttribute("data-nav");
+        location.href = p === "" ? (ROOT || "/") : ROOT + p;
+      });
+    });
+    $("navHA").addEventListener("click", (e) => {
+      e.preventDefault();
+      const h = location.hostname;
+      if (location.pathname.includes("/api/hassio_ingress")) window.open("/", "_blank");
+      else if (h === "localhost" || h.startsWith("192.168.") || h.startsWith("10.")) window.open(`http://${h}:8123`, "_blank");
+      else window.open("/", "_blank");
+    });
+
+    let ws = null;
+    let reconnectTimer = null;
+    let pingInterval = null;
+    let inSampleRate = 16000;
+    let outSampleRate = 24000;
+    let vadFrameSamples = 512;
+
+    let actx = null;
+    let micCtx = null;
+    let micStream = null;
+    let micSource = null;
+    let workletNode = null;
+    const SR_CLASS = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+    let sttMode = (() => { try { return localStorage.getItem("jarvis_duplex_stt_mode") || "local"; } catch (_) { return "local"; } })();
+    if (sttMode === "browser" && !SR_CLASS) sttMode = "local";
+    let browserRec = null;
+    let browserRecWanted = false;
+    let browserSrIgnoreUntil = 0;
+    let browserSrResumeTimer = null;
+    let recentAssistantText = "";
+    let playbackGain = null;
+    let outputAnalyser = null;
+    let micActive = false;
+    let micMuted = false;
+    let workletModuleLoaded = false;
+    let silentSink = null;
+    let proactiveInterrupt = true;
+
+    const DESK_IDLE_MS = Math.max(3000, parseInt(params.get("idle_ms") || "10000", 10) || 10000);
+    const SLEEP_PHRASE_RE = /\b(go to sleep|bye[- ]?bye|bye[,]?\s+jarvis|goodbye[,]?\s+jarvis|stop listening|that'?s all|thats all)\b/i;
+    let deskSessionActive = false;
+    let deskSleepAfterReply = false;
+    let lastDeskActivityMs = performance.now();
+    let deskWatchdogTimer = null;
+    let deskMuted = false;
+    let deskConnected = !IS_VIEWER;
+    let remoteUi = {};
+
+    const activeSources = new Set();
+    let nextPlayTime = 0;
+    let assistantDonePending = false;
+
+    let uiState = "disconnected";
+    let liveVadProb = 0;
+    let liveVadRms = 0;
+    const assistantBubbles = new Map();
+
+    function logEvent(msg) {
+      const el = $("eventLog");
+      const ts = new Date().toLocaleTimeString("en-GB", { hour12: false });
+      const line = `[${ts}] ${msg}`;
+      el.textContent += `${line}\n`;
+      if (IS_DESK) sendJSON({ type: "desk_log", line });
+      if (el.textContent.length > 7000) el.textContent = el.textContent.slice(-5000);
+      el.scrollTop = el.scrollHeight;
+    }
+
+    function setInterjectButton(enabled) {
+      proactiveInterrupt = Boolean(enabled);
+      const btn = $("btnInterject");
+      btn.textContent = `Jarvis Interrupts Me: ${proactiveInterrupt ? "ON" : "OFF"}`;
+      btn.classList.toggle("active-interject", proactiveInterrupt);
+      publishUi();
+    }
+
+    function setUIState(st) {
+      uiState = st;
+      const labels = {
+        disconnected: "DISCONNECTED",
+        desk_standby: "DESK STANDBY — WAITING FOR HEY JARVIS",
+        listening: micActive && !micMuted
+          ? (DESK_UI ? "DESK ACTIVE — LISTENING" : "LISTENING")
+          : (DESK_UI ? "DESK STANDBY — WAITING FOR HEY JARVIS" : "READY (MIC OFF)"),
+        user_speaking: "HEARING YOU",
+        thinking: "THINKING",
+        speaking: "SPEAKING",
+        interrupted: "INTERRUPTED",
+      };
+      $("stateBadge").dataset.state = st;
+      $("stateText").textContent = labels[st] || st.toUpperCase();
+      if (DESK_UI && deskMuted && !micActive) $("stateText").textContent = "DESK MUTED — WAKE WORD OFF";
+      if (IS_VIEWER && !deskConnected) {
+        $("stateBadge").dataset.state = "disconnected";
+        $("stateText").textContent = "MAC DESK OFFLINE";
+      }
+      publishUi();
+    }
+
+    // ---- Primary (desk) -> remote viewers: UI snapshot ----
+    let publishTimer = null;
+    function publishUi(now = false) {
+      if (!IS_DESK) return;
+      if (publishTimer) clearTimeout(publishTimer);
+      const send = () => {
+        publishTimer = null;
+        sendJSON({
+          type: "ui_sync",
+          ui: {
+            uiState,
+            stateText: $("stateText").textContent,
+            micActive,
+            micMuted,
+            deskSessionActive,
+            deskMuted,
+            sttMode,
+            sttAvailable: Boolean(SR_CLASS),
+            proactiveInterrupt,
+            playing: activeSources.size > 0,
+            btnMicText: $("btnMic").textContent,
+            orbHint: $("orbHint").textContent,
+            sliders: { vad: $("rngVad").value, barge: $("rngBarge").value, sil: $("rngSil").value, spd: $("rngSpd").value },
+            diag: { models: $("diagModels").textContent, source: $("diagSource").textContent, audio: $("diagAudio").textContent, aec: $("diagAec").textContent },
+          },
+        });
+      };
+      if (now) send(); else publishTimer = setTimeout(send, 80);
+    }
+
+    // ---- Remote viewer: render the desk's snapshot ----
+    function applyRemoteUi(ui) {
+      if (!IS_VIEWER || !ui) return;
+      remoteUi = ui;
+      micActive = Boolean(ui.micActive);
+      micMuted = Boolean(ui.micMuted);
+      deskSessionActive = Boolean(ui.deskSessionActive);
+      deskMuted = Boolean(ui.deskMuted);
+      if (ui.sttMode) sttMode = ui.sttMode;
+      if (typeof ui.proactiveInterrupt === "boolean") setInterjectButton(ui.proactiveInterrupt);
+      uiState = ui.uiState || uiState;
+      $("stateBadge").dataset.state = deskConnected ? uiState : "disconnected";
+      $("stateText").textContent = deskConnected ? (ui.stateText || uiState.toUpperCase()) : "MAC DESK OFFLINE";
+      if (ui.btnMicText) $("btnMic").textContent = ui.btnMicText;
+      $("btnMic").classList.toggle("active-mic", micActive && !micMuted);
+      if (ui.orbHint) $("orbHint").textContent = ui.orbHint;
+      const bm = $("btnDeskMute");
+      bm.style.display = "";
+      bm.textContent = deskMuted ? "Unmute Desk Mic" : "Mute Desk Mic";
+      bm.classList.toggle("danger", deskMuted);
+      const bs = $("btnSttMode");
+      bs.style.display = ui.sttAvailable === false ? "none" : "";
+      bs.textContent = sttMode === "browser" ? "STT: Browser en-GB" : "STT: Local Turbo";
+      bs.classList.toggle("active-mic", sttMode === "browser");
+      if (ui.sliders) {
+        const sl = ui.sliders;
+        const active = document.activeElement;
+        if (active !== $("rngVad")) $("rngVad").value = sl.vad;
+        if (active !== $("rngBarge")) $("rngBarge").value = sl.barge;
+        if (active !== $("rngSil")) $("rngSil").value = sl.sil;
+        if (active !== $("rngSpd")) $("rngSpd").value = sl.spd;
+        refreshSliderLabels();
+      }
+      if (ui.diag) {
+        if (ui.diag.models) $("diagModels").textContent = ui.diag.models;
+        if (ui.diag.source) $("diagSource").textContent = ui.diag.source;
+        if (ui.diag.audio) $("diagAudio").textContent = `${ui.diag.audio} (on Mac)`;
+        if (ui.diag.aec) $("diagAec").textContent = ui.diag.aec;
+      }
+    }
+
+    function refreshSliderLabels() {
+      const vad = parseFloat($("rngVad").value), barge = parseFloat($("rngBarge").value);
+      $("lblVad").textContent = vad.toFixed(2);
+      $("lblBarge").textContent = barge.toFixed(2);
+      $("lblSil").textContent = `${$("rngSil").value} ms`;
+      $("lblSpd").textContent = `${parseFloat($("rngSpd").value).toFixed(2)}x`;
+      $("markStart").style.left = `${Math.round(vad * 100)}%`;
+      $("markBarge").style.left = `${Math.round(barge * 100)}%`;
+    }
+
+    function sendRemote(action, extra = {}) {
+      if (!IS_VIEWER) return;
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: "remote_cmd", action, ...extra }));
+      } else {
+        logEvent(`Remote command "${action}" not sent — not connected to Mac`);
+      }
+    }
+
+    function ensureAudioContext() {
+      if (!actx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        actx = new AC({ latencyHint: "interactive" });
+        playbackGain = actx.createGain();
+        outputAnalyser = actx.createAnalyser();
+        outputAnalyser.fftSize = 256;
+        playbackGain.connect(outputAnalyser);
+        outputAnalyser.connect(actx.destination);
+        $("diagAudio").textContent = `${actx.sampleRate} Hz -> ${inSampleRate} Hz in / ${outSampleRate} Hz out`;
+      }
+      if (actx.state === "suspended") actx.resume();
+      return actx;
+    }
+
+    function flushAudioPlayback(reason = "clear_audio") {
+      const count = activeSources.size;
+      for (const src of activeSources) {
+        try { src.onended = null; src.stop(0); src.disconnect(); } catch (_) {}
+      }
+      activeSources.clear();
+      nextPlayTime = 0;
+      assistantDonePending = false;
+      $("bufSec").textContent = "0.0s";
+      if (count > 0) logEvent(`Flushed ${count} queued audio chunks (${reason})`);
+    }
+
+    function enqueuePCM24k(arrayBuffer) {
+      if (DESK_UI && deskMuted) return;
+      const ctx = ensureAudioContext();
+      const validBytes = arrayBuffer.byteLength - (arrayBuffer.byteLength % 2);
+      if (validBytes <= 0) return;
+
+      const pcm16 = new Int16Array(arrayBuffer, 0, validBytes / 2);
+      const float32 = new Float32Array(pcm16.length);
+      for (let i = 0; i < pcm16.length; i++) float32[i] = pcm16[i] / 32768.0;
+
+      const audioBuf = ctx.createBuffer(1, float32.length, outSampleRate);
+      audioBuf.copyToChannel(float32, 0);
+
+      const src = ctx.createBufferSource();
+      src.buffer = audioBuf;
+      src.connect(playbackGain);
+
+      const now = ctx.currentTime;
+      const startAt = Math.max(now + 0.025, nextPlayTime);
+      nextPlayTime = startAt + audioBuf.duration;
+
+      if (sttMode === "browser") pauseBrowserSRForSpeaker();
+      if (activeSources.size === 0) publishUi();
+      activeSources.add(src);
+      browserSrIgnoreUntil = performance.now() + 700;
+      src.onended = () => {
+        activeSources.delete(src);
+        if (activeSources.size === 0) {
+          nextPlayTime = 0;
+          $("bufSec").textContent = "0.0s";
+          publishUi();
+          lastDeskActivityMs = performance.now();
+          browserSrIgnoreUntil = performance.now() + 550;
+          if (sttMode === "browser" && !(IS_DESK && deskSleepAfterReply)) scheduleBrowserSRResume(520);
+          if (assistantDonePending) {
+            assistantDonePending = false;
+            sendJSON({ type: "playback_done" });
+            if (IS_DESK && deskSessionActive && deskSleepAfterReply) {
+              setTimeout(() => { if (deskSessionActive) endDeskSession("sleep_phrase"); }, 220);
+            }
+          }
+        }
+      };
+      src.start(startAt);
+    }
+
+    async function startMicHardware({ fromDeskWake = false } = {}) {
+      if (IS_VIEWER) return false; // remote views never capture audio
+      if (!window.isSecureContext || !navigator.mediaDevices) {
+        const msg = "Microphone requires localhost (http://127.0.0.1:8770) or HTTPS.";
+        logEvent(msg);
+        if (!fromDeskWake) alert(msg);
+        return false;
+      }
+      if (micActive) {
+        micMuted = false;
+        if (workletNode) workletNode.port.postMessage({ muted: false });
+        return true;
+      }
+      try {
+        const ctx = ensureAudioContext();
+        if (!micCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          try {
+            micCtx = new AC({ sampleRate: inSampleRate, latencyHint: "interactive" });
+          } catch (_) {
+            micCtx = actx;
+          }
+        }
+        if (micCtx.state === "suspended") await micCtx.resume();
+        if (!workletModuleLoaded) {
+          await micCtx.audioWorklet.addModule(`${ROOT}/static/pcm-worklet.js`);
+          workletModuleLoaded = true;
+        }
+
+        const useAgc = IS_DESK ? (params.get("agc") === "1") : (params.get("agc") !== "0");
+        micStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: true,
+            noiseSuppression: true,
+            autoGainControl: useAgc,
+            sampleRate: inSampleRate,
+            channelCount: 1,
+          },
+        });
+
+        const track = micStream.getAudioTracks()[0];
+        const s = track ? track.getSettings() : {};
+        $("diagAec").textContent = `AEC=${Boolean(s.echoCancellation)} NS=${Boolean(s.noiseSuppression)} AGC=${Boolean(s.autoGainControl)} (${track ? track.label : "mic"})`;
+        $("diagAudio").textContent = `Mic ${micCtx.sampleRate} Hz (CoreAudio) -> ${inSampleRate} Hz / Out ${actx.sampleRate} Hz`;
+
+        micSource = micCtx.createMediaStreamSource(micStream);
+        workletNode = new AudioWorkletNode(micCtx, "jarvis-pcm-worklet", {
+          processorOptions: {
+            targetRate: inSampleRate,
+            frameSamples: vadFrameSamples,
+          },
+        });
+
+        workletNode.port.onmessage = (ev) => {
+          if (micMuted || !ws || ws.readyState !== WebSocket.OPEN) return;
+          // In Browser en-GB mode: Browser SR handles idle speech, while echo-cancelled AudioWorklet feeds Silero VAD ONLY while Jarvis is speaking for feedback-free barge-in!
+          if (sttMode === "local" || activeSources.size > 0 || uiState === "speaking" || serverUtteranceOpen()) {
+            ws.send(ev.data);
+          }
+        };
+
+        silentSink = micCtx.createGain();
+        silentSink.gain.value = 0;
+        micSource.connect(workletNode);
+        workletNode.connect(silentSink);
+        silentSink.connect(micCtx.destination);
+
+
+        micActive = true;
+        micMuted = false;
+        if (sttMode === "browser") startBrowserSR();
+        $("btnMic").textContent = IS_DESK ? "End Desk Turn" : "Mute Mic";
+        $("btnMic").classList.add("active-mic");
+        $("orbHint").textContent = IS_DESK
+          ? `Desk Duplex active — auto-standby after ${Math.round(DESK_IDLE_MS / 1000)}s idle or say "go to sleep" / "that's all"`
+          : "Hands-free active — talk over Jarvis anytime, or let Jarvis cut in if you state a wrong fact";
+        setUIState("listening");
+        logEvent(`Mic started (${micCtx.sampleRate} Hz -> ${inSampleRate} Hz worklet)`);
+        return true;
+      } catch (err) {
+        logEvent(`Mic error: ${err.message}`);
+        if (!fromDeskWake) alert("Could not access microphone: " + err.message);
+        return false;
+      }
+    }
+
+    function isClientEcho(heard) {
+      if (!heard || !recentAssistantText) return false;
+      const norm = (s) => s.toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim();
+      const h = norm(heard), a = norm(recentAssistantText);
+      if (!h || !a) return false;
+      if (h.length >= 5 && a.includes(h)) return true;
+      const hw = h.split(" "), aw = new Set(a.split(" "));
+      if (hw.length >= 2) {
+        const hits = hw.filter((w) => aw.has(w)).length;
+        if (hits / hw.length >= 0.75) return true;
+      }
+      return false;
+    }
+
+    function pauseBrowserSRForSpeaker() {
+      // abort() (NOT stop()!) immediately discards buffered speaker audio without firing a final onresult!
+      if (browserSrResumeTimer) { clearTimeout(browserSrResumeTimer); browserSrResumeTimer = null; }
+      if (browserRec) {
+        try { browserRec.onresult = null; browserRec.onend = null; browserRec.abort(); } catch (_) {}
+        browserRec = null;
+      }
+    }
+
+    // Browser-SR mode: after a VAD barge-in the SERVER owns the rest of that utterance (local Whisper),
+    // so keep streaming mic PCM until it finishes instead of dropping the user's words.
+    let serverUttUntil = 0;
+    function serverUtteranceOpen() { return performance.now() < serverUttUntil; }
+    function openServerUtterance() { serverUttUntil = performance.now() + 15000; stopBrowserSR(); }
+    function closeServerUtterance(resumeSR) {
+      if (!serverUttUntil) return;
+      serverUttUntil = 0;
+      if (resumeSR && sttMode === "browser") scheduleBrowserSRResume(180);
+    }
+
+    function scheduleBrowserSRResume(delayMs = 520) {
+      if (serverUtteranceOpen()) return;
+      if (IS_VIEWER) return;
+      if (sttMode !== "browser" || !micActive || micMuted) return;
+      if (browserSrResumeTimer) clearTimeout(browserSrResumeTimer);
+      browserSrResumeTimer = setTimeout(() => {
+        browserSrResumeTimer = null;
+        if (sttMode === "browser" && micActive && !micMuted && activeSources.size === 0 && uiState !== "speaking") {
+          startBrowserSR();
+        }
+      }, delayMs);
+    }
+
+    function stopBrowserSR() {
+      browserRecWanted = false;
+      if (browserSrResumeTimer) { clearTimeout(browserSrResumeTimer); browserSrResumeTimer = null; }
+      if (browserRec) {
+        try { browserRec.onresult = null; browserRec.onend = null; browserRec.abort(); } catch (_) {}
+        browserRec = null;
+      }
+    }
+
+    function startBrowserSR() {
+      if (IS_VIEWER) return;
+      if (!SR_CLASS || sttMode !== "browser" || !micActive || micMuted) return;
+      if (activeSources.size > 0 || uiState === "speaking") return;
+      stopBrowserSR();
+      browserRecWanted = true;
+      const launch = () => {
+        if (!browserRecWanted || !micActive || micMuted || sttMode !== "browser") return;
+        if (activeSources.size > 0 || uiState === "speaking") return;
+        const r = new SR_CLASS();
+        r.lang = params.get("lang") || "en-GB";
+        r.continuous = true;
+        r.interimResults = true;
+        r.maxAlternatives = 1;
+        r.onresult = (e) => {
+          if (micMuted || activeSources.size > 0 || uiState === "speaking") return;
+          if (performance.now() < browserSrIgnoreUntil) return;
+          lastDeskActivityMs = performance.now();
+          let interim = "";
+          for (let i = e.resultIndex; i < e.results.length; i++) {
+            const tr = (e.results[i][0].transcript || "").trim();
+            if (!tr) continue;
+            if (e.results[i].isFinal) {
+              $("livePartial").textContent = "";
+              if (performance.now() < browserSrIgnoreUntil + 2500 && isClientEcho(tr)) {
+                logEvent(`Ignored speaker echo: "${tr}"`);
+                continue;
+              }
+              sendJSON({ type: "text_input", text: tr, from_sr: true });
+            } else {
+              interim += (interim ? " " : "") + tr;
+            }
+          }
+          if (interim && !(performance.now() < browserSrIgnoreUntil + 2500 && isClientEcho(interim))) {
+            $("livePartial").textContent = `"${interim}..."`;
+          }
+        };
+        r.onerror = (ev) => {
+          if (ev.error === "not-allowed" || ev.error === "service-not-allowed") {
+            logEvent("Browser SR blocked — falling back to Local MLX Turbo STT");
+            setSttMode("local");
+          }
+        };
+        r.onend = () => {
+          browserRec = null;
+          if (browserRecWanted && micActive && !micMuted && sttMode === "browser" && activeSources.size === 0 && uiState !== "speaking") {
+            setTimeout(launch, 120);
+          }
+        };
+        browserRec = r;
+        try { r.start(); } catch (_) {}
+      };
+      launch();
+    }
+
+    function setSttMode(mode) {
+      if (IS_VIEWER) { sendRemote("set_stt_mode", { mode }); return; }
+      sttMode = (mode === "browser" && SR_CLASS) ? "browser" : "local";
+      try { localStorage.setItem("jarvis_duplex_stt_mode", sttMode); } catch (_) {}
+      const btn = $("btnSttMode");
+      if (btn) {
+        btn.textContent = sttMode === "browser" ? "STT: Browser en-GB" : "STT: Local Turbo";
+        btn.classList.toggle("active-mic", sttMode === "browser");
+      }
+      if (micActive && !micMuted) {
+        if (sttMode === "browser") startBrowserSR();
+        else stopBrowserSR();
+      } else {
+        stopBrowserSR();
+      }
+      logEvent(`STT mode -> ${sttMode === "browser" ? "Browser en-GB (same as /voice, 0ms post-delay)" : "Local Apple Metal Whisper Large-v3-Turbo"}`);
+      publishUi();
+    }
+
+    function releaseMicHardware(reason = "standby") {
+      stopBrowserSR();
+      if (workletNode) {
+        try { workletNode.port.onmessage = null; workletNode.disconnect(); } catch (_) {}
+        workletNode = null;
+      }
+      if (micSource) {
+        try { micSource.disconnect(); } catch (_) {}
+        micSource = null;
+      }
+      if (silentSink) {
+        try { silentSink.disconnect(); } catch (_) {}
+        silentSink = null;
+      }
+      if (micStream) {
+        micStream.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} });
+        micStream = null;
+      }
+      micActive = false;
+      micMuted = false;
+      $("btnMic").classList.remove("active-mic");
+      $("btnMic").textContent = IS_DESK ? "Wake Desk Mic" : "Start Mic";
+      if (IS_DESK) {
+        $("orbHint").textContent = 'Desk Standby — Waiting for "Hey Jarvis" (the microphone is with openWakeWord)';
+        setUIState("desk_standby");
+      }
+      logEvent(`Mic hardware released (${reason})`);
+    }
+
+    function startDeskWatchdog() {
+      stopDeskWatchdog();
+      lastDeskActivityMs = performance.now();
+      deskWatchdogTimer = setInterval(() => {
+        if (!IS_DESK || !deskSessionActive) return;
+        const busyNow = (
+          activeSources.size > 0 ||
+          uiState === "user_speaking" ||
+          uiState === "thinking" ||
+          uiState === "speaking" ||
+          liveVadProb >= 0.42
+        );
+        if (busyNow) {
+          lastDeskActivityMs = performance.now();
+          return;
+        }
+        if (performance.now() - lastDeskActivityMs >= DESK_IDLE_MS) {
+          endDeskSession("idle_timeout");
+        }
+      }, 500);
+    }
+
+    function stopDeskWatchdog() {
+      if (deskWatchdogTimer) {
+        clearInterval(deskWatchdogTimer);
+        deskWatchdogTimer = null;
+      }
+    }
+
+    function playJarvisChime(kind = "wake") {
+      if (params.get("chime") === "0") return;
+      try {
+        const ctx = ensureAudioContext();
+        if (!ctx) return;
+        const t0 = ctx.currentTime + 0.005;
+
+        const master = ctx.createGain();
+        const lpf = ctx.createBiquadFilter();
+        lpf.type = "lowpass";
+        lpf.frequency.setValueAtTime(kind === "wake" ? 3400 : 2300, t0);
+        lpf.Q.setValueAtTime(0.7, t0);
+        master.gain.setValueAtTime(0.16, t0);
+        master.connect(lpf);
+        lpf.connect(ctx.destination);
+
+        const tone = (freqStart, freqEnd, offset, dur, gainPeak, wave = "sine") => {
+          const osc = ctx.createOscillator();
+          const g = ctx.createGain();
+          osc.type = wave;
+          osc.frequency.setValueAtTime(freqStart, t0 + offset);
+          if (freqEnd && freqEnd !== freqStart) {
+            osc.frequency.exponentialRampToValueAtTime(freqEnd, t0 + offset + dur * 0.85);
+          }
+          g.gain.setValueAtTime(0.0001, t0 + offset);
+          g.gain.linearRampToValueAtTime(gainPeak, t0 + offset + 0.007);
+          g.gain.exponentialRampToValueAtTime(0.0001, t0 + offset + dur);
+          osc.connect(g);
+          g.connect(master);
+          osc.start(t0 + offset);
+          osc.stop(t0 + offset + dur + 0.015);
+        };
+
+        if (kind === "wake") {
+          // Futuristic JARVIS HUD optical lock-on micro-chirp + ascending D5 -> A5 -> D6 crystalline triad
+          tone(1320, 2640, 0.000, 0.042, 0.14, "sine");
+          tone(587.33, 587.33, 0.005, 0.130, 0.55, "sine");
+          tone(589.00, 589.00, 0.005, 0.115, 0.18, "triangle");
+          tone(880.00, 880.00, 0.062, 0.145, 0.65, "sine");
+          tone(1174.66, 1174.66, 0.120, 0.220, 0.82, "sine");
+          tone(1760.00, 1760.00, 0.122, 0.185, 0.22, "sine");
+          browserSrIgnoreUntil = Math.max(browserSrIgnoreUntil, performance.now() + 290);
+        } else {
+          // Futuristic JARVIS HUD standby power-down: descending A5 -> E5 -> D5->A4 warm resolve
+          tone(880.00, 880.00, 0.000, 0.130, 0.62, "sine");
+          tone(659.25, 659.25, 0.072, 0.145, 0.56, "sine");
+          tone(587.33, 440.00, 0.145, 0.235, 0.68, "sine");
+          tone(293.66, 220.00, 0.145, 0.240, 0.24, "triangle");
+        }
+
+        setTimeout(() => {
+          try { master.disconnect(); lpf.disconnect(); } catch (_) {}
+        }, 650);
+      } catch (_) {}
+    }
+
+    function applyDeskMuted(m) {
+      deskMuted = Boolean(m);
+      const b = $("btnDeskMute");
+      if (b) {
+        b.style.display = DESK_UI ? "" : "none";
+        b.textContent = deskMuted ? "Unmute Desk Mic" : "Mute Desk Mic";
+        b.classList.toggle("danger", deskMuted);
+      }
+      if (deskMuted) {
+        flushAudioPlayback("desk_muted");
+        if (IS_DESK) {
+          if (deskSessionActive || micActive) {
+            endDeskSession("muted");
+          } else {
+            stopBrowserSR();
+            releaseMicHardware("muted");
+          }
+        }
+        $("orbHint").textContent = "Desk mic MUTED — wake word is off and the microphone is released. Click Unmute to resume.";
+        setUIState("desk_standby");
+      } else if (DESK_UI && !micActive) {
+        $("orbHint").textContent = 'Desk Standby — Waiting for "Hey Jarvis" (the microphone is with openWakeWord)';
+        setUIState("desk_standby");
+      }
+      if (!IS_VIEWER) logEvent(deskMuted ? "Desk mic MUTED (wake word off)" : "Desk mic UNMUTED (wake word on)");
+      publishUi();
+    }
+
+    async function postDeskMute(value) {
+      try {
+        await fetch(`${ROOT}/api/desk/mute`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ muted: value }),
+        });
+      } catch (e) {
+        logEvent(`Mute request failed: ${e.message}`);
+      }
+    }
+
+    async function beginDeskSession(source = "desk_start") {
+      deskSessionActive = true;
+      deskSleepAfterReply = false;
+      lastDeskActivityMs = performance.now();
+      logEvent(`Desk wake triggered (${source}) — opening mic with native browser AEC...`);
+      playJarvisChime("wake");
+      const ok = await startMicHardware({ fromDeskWake: source !== "manual_button" });
+      if (!ok) {
+        deskSessionActive = false;
+        releaseMicHardware("mic_open_failed");
+        sendJSON({ type: "desk_done", reason: "mic_open_failed" });
+        return;
+      }
+      startDeskWatchdog();
+      publishUi();
+    }
+
+    function endDeskSession(reason = "done") {
+      if (!IS_DESK) return;
+      stopDeskWatchdog();
+      const wasActive = deskSessionActive || micActive;
+      deskSessionActive = false;
+      deskSleepAfterReply = false;
+      $("livePartial").textContent = "";
+      flushAudioPlayback(`desk_end_${reason}`);
+      releaseMicHardware(reason);
+      if (wasActive) {
+        if (reason !== "ws_closed" && reason !== "mic_open_failed" && reason !== "muted") {
+          playJarvisChime("sleep");
+        }
+        sendJSON({ type: "desk_done", reason });
+        logEvent(`Desk session ended (${reason}) -> microphone handed back to openWakeWord`);
+      }
+      publishUi();
+    }
+
+    async function toggleMic(source = "manual_button") {
+      if (IS_VIEWER) {
+        if (deskMuted && !micActive) { logEvent("Desk mic is muted — unmute first"); return; }
+        sendRemote("toggle_mic");
+        return;
+      }
+      if (IS_DESK) {
+        if (deskSessionActive || micActive) {
+          endDeskSession(source);
+        } else if (deskMuted) {
+          logEvent("Desk mic is muted — unmute first");
+        } else {
+          await beginDeskSession(source);
+        }
+        return;
+      }
+      if (!micActive) {
+        await startMicHardware({ fromDeskWake: false });
+        return;
+      }
+      micMuted = !micMuted;
+      if (workletNode) workletNode.port.postMessage({ muted: micMuted });
+      if (sttMode === "browser") {
+        if (micMuted) stopBrowserSR(); else startBrowserSR();
+      }
+      $("btnMic").textContent = micMuted ? "Unmute Mic" : "Mute Mic";
+      $("btnMic").classList.toggle("active-mic", !micMuted);
+      setUIState(uiState);
+      logEvent(micMuted ? "Mic muted" : "Mic unmuted");
+    }
+
+    function appendUserBubble(text, sttMs, cutOff = false) {
+      const div = document.createElement("div");
+      div.className = "msg user";
+      const pill = sttMs > 0 ? `<span class="pill mono">STT ${sttMs} ms</span>` : `<span class="pill mono">text</span>`;
+      const cutPill = cutOff ? `<span class="pill cutin mono">jarvis cut in</span>` : "";
+      div.innerHTML = `<div class="msg-meta"><span>YOU</span>${pill}${cutPill}</div><div class="msg-body"></div>`;
+      div.querySelector(".msg-body").textContent = text;
+      $("feed").appendChild(div);
+      $("feed").scrollTop = $("feed").scrollHeight;
+    }
+
+    function updateAssistantBubble(turnId, text, interrupted = false, interjected = false) {
+      let entry = assistantBubbles.get(turnId);
+      if (!entry) {
+        const div = document.createElement("div");
+        div.className = "msg assistant";
+        div.innerHTML = `<div class="msg-meta"><span>JARVIS</span><span class="pill mono status-pill">streaming</span></div><div class="msg-body"></div>`;
+        $("feed").appendChild(div);
+        entry = {
+          root: div,
+          body: div.querySelector(".msg-body"),
+          pill: div.querySelector(".status-pill"),
+        };
+        assistantBubbles.set(turnId, entry);
+      }
+      if (text) entry.body.textContent = text;
+      if (interrupted) {
+        entry.pill.textContent = "interrupted";
+        entry.pill.className = "pill mono status-pill int";
+      } else if (interjected) {
+        entry.pill.textContent = "interjected";
+        entry.pill.className = "pill mono status-pill cutin";
+      }
+      $("feed").scrollTop = $("feed").scrollHeight;
+      return entry;
+    }
+
+    function getWsUrl() {
+      if (params.get("ws")) return params.get("ws");
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      if (IS_VIEWER) return `${proto}//${location.host}${ROOT}/ws/remote`;
+      if (IS_DESK) {
+        const u = encodeURIComponent(params.get("user") || "");
+        return `${proto}//${location.host}${ROOT}/ws/voice?user=${u}&desk=1`;
+      }
+      return `${proto}//${location.host}${ROOT}/ws/voice`;
+    }
+
+    function sendJSON(obj) {
+      if (IS_VIEWER) return;
+      if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
+    }
+
+    function connectWS() {
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      const url = getWsUrl();
+      ws = new WebSocket(url);
+      ws.binaryType = "arraybuffer";
+
+      ws.onopen = () => {
+        $("wsSummary").textContent = IS_VIEWER ? "WS: Remote view of Mac desk" : "WS: Connected";
+        $("wsSummary").style.color = "var(--green)";
+        logEvent(`Connected -> ${url}`);
+        if (pingInterval) clearInterval(pingInterval);
+        const ping = () => {
+          if (IS_VIEWER) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "ping", t: performance.now() })); }
+          else sendJSON({ type: "ping", t: performance.now() });
+        };
+        pingInterval = setInterval(ping, 5000);
+        ping();
+        if (IS_DESK) publishUi(true);
+      };
+
+      ws.onmessage = (ev) => {
+        if (ev.data instanceof ArrayBuffer) {
+          enqueuePCM24k(ev.data);
+          return;
+        }
+        let msg;
+        try { msg = JSON.parse(ev.data); } catch (_) { return; }
+
+        switch (msg.type) {
+          case "hello":
+            inSampleRate = msg.in_rate || 16000;
+            outSampleRate = msg.out_rate || 24000;
+            vadFrameSamples = msg.vad_frame_samples || 512;
+            if (typeof msg.proactive_interrupt === "boolean") setInterjectButton(msg.proactive_interrupt);
+            $("diagModels").textContent = `Whisper ${msg.stt_model} · ${msg.jarvis_brain_enabled ? "Jarvis Brain + HA" : msg.llm_model} · Kokoro`;
+            if (!IS_VIEWER) logEvent(`Handshake: STT=${msg.stt_model} Brain=${Boolean(msg.jarvis_brain_enabled)}`);
+            break;
+
+          case "desk_mute":
+            if (DESK_UI) applyDeskMuted(msg.muted);
+            break;
+
+          case "remote_cmd":
+            if (IS_DESK) handleRemoteCmd(msg);
+            break;
+
+          case "remote_hello":
+            if (IS_VIEWER) applyRemoteHello(msg);
+            break;
+
+          case "desk_presence":
+            if (IS_VIEWER) {
+              deskConnected = Boolean(msg.connected);
+              logEvent(deskConnected ? "Mac desk tab connected" : "Mac desk tab DISCONNECTED");
+              applyRemoteUi(remoteUi);
+            }
+            break;
+
+          case "ui_sync":
+            if (IS_VIEWER) applyRemoteUi(msg.ui);
+            break;
+
+          case "desk_log":
+            if (IS_VIEWER) {
+              const el = $("eventLog");
+              el.textContent += `${msg.line}\n`;
+              if (el.textContent.length > 7000) el.textContent = el.textContent.slice(-5000);
+              el.scrollTop = el.scrollHeight;
+            }
+            break;
+
+          case "desk_start":
+            if (IS_DESK && !deskMuted) beginDeskSession("desk_start");
+            break;
+
+          case "desk_stop":
+            if (IS_DESK) endDeskSession(msg.reason || "server_stop");
+            break;
+
+          case "state":
+            if (!IS_VIEWER && sttMode === "browser") {
+              if (msg.state === "user_speaking") openServerUtterance();
+              else if (msg.state === "thinking") closeServerUtterance(false);
+              else if (msg.state === "listening" || msg.state === "desk_standby") closeServerUtterance(true);
+            }
+            if (DESK_UI && !deskSessionActive && msg.state === "listening") {
+              setUIState("desk_standby");
+              break;
+            }
+            if (msg.state === "user_speaking" || msg.state === "thinking" || msg.state === "speaking") {
+              lastDeskActivityMs = performance.now();
+            }
+            setUIState(msg.state);
+            if (IS_VIEWER) break;
+            if (msg.state === "listening" || msg.state === "desk_standby") $("livePartial").textContent = "";
+            if (msg.state !== "listening") {
+              logEvent(`State -> ${msg.state}${msg.reason ? " (" + msg.reason + ")" : ""}${msg.interjected ? " [Jarvis cut in]" : ""}`);
+            }
+            break;
+
+          case "vad":
+            liveVadProb = msg.prob || 0;
+            liveVadRms = msg.rms || 0;
+            $("vadProb").textContent = liveVadProb.toFixed(2);
+            $("vadRms").textContent = liveVadRms.toFixed(3);
+            $("vadFill").style.width = `${Math.min(100, Math.round(liveVadProb * 100))}%`;
+            break;
+
+          case "partial_transcript":
+            $("livePartial").textContent = msg.text ? `"${msg.text}..."` : "";
+            break;
+
+          case "transcript":
+            lastDeskActivityMs = performance.now();
+            $("livePartial").textContent = "";
+            appendUserBubble(msg.text, msg.stt_ms || 0, Boolean(msg.cut_off));
+            $("latStt").textContent = `${msg.stt_ms} ms`;
+            if (IS_VIEWER) break;
+            logEvent(`Transcript (${msg.stt_ms}ms): "${msg.text}"`);
+            if (IS_DESK && deskSessionActive && !msg.cut_off && SLEEP_PHRASE_RE.test(msg.text || "")) {
+              deskSleepAfterReply = true;
+              logEvent("Sleep phrase detected — returning to Desk Standby after Jarvis replies");
+            }
+            break;
+
+          case "assistant_token":
+            if (msg.text) recentAssistantText = msg.text;
+            if (sttMode === "browser" && (activeSources.size > 0 || uiState === "speaking")) pauseBrowserSRForSpeaker();
+            updateAssistantBubble(msg.turn_key || msg.turn_id, msg.text, false, Boolean(msg.interjected));
+            break;
+
+          case "assistant_done": {
+            if (msg.text) recentAssistantText = msg.text;
+            const entry = updateAssistantBubble(msg.turn_key || msg.turn_id, msg.text, Boolean(msg.interrupted), Boolean(msg.interjected));
+            if (entry && !msg.interrupted && !msg.interjected) {
+              entry.pill.textContent = "done";
+            }
+            lastDeskActivityMs = performance.now();
+            if (!msg.interrupted && !IS_VIEWER) {
+              if (activeSources.size === 0) {
+                sendJSON({ type: "playback_done" });
+                if (IS_DESK && deskSessionActive && deskSleepAfterReply) {
+                  setTimeout(() => { if (deskSessionActive) endDeskSession("sleep_phrase"); }, 220);
+                }
+              } else {
+                assistantDonePending = true;
+              }
+            }
+            break;
+          }
+
+          case "clear_audio":
+            flushAudioPlayback(msg.reason || "barge_in");
+            if (DESK_UI && (deskMuted || !deskSessionActive || msg.reason === "muted")) {
+              stopBrowserSR();
+            } else if (msg.reason === "vad_barge_in" && sttMode === "browser" && !IS_VIEWER) {
+              openServerUtterance();
+            } else if (sttMode === "browser") {
+              scheduleBrowserSRResume(180);
+            }
+            if (!IS_VIEWER) logEvent(`clear_audio (turn #${msg.turn_id}, reason=${msg.reason})`);
+            break;
+
+          case "interject_mode":
+            setInterjectButton(msg.enabled);
+            if (!IS_VIEWER) logEvent(`Jarvis auto-interrupt ${msg.enabled ? "ON" : "OFF"}${msg.rule ? " (" + msg.rule + ")" : ""}`);
+            break;
+
+          case "latency":
+            $("latStt").textContent = `${msg.stt_ms} ms`;
+            $("latLlm").textContent = `${msg.llm_ttft_ms} ms`;
+            $("latTts").textContent = `${msg.tts_first_audio_ms} ms`;
+            $("latE2e").textContent = `${msg.e2e_first_audio_ms} ms`;
+            if (msg.source) $("diagSource").textContent = msg.source;
+            if (!IS_VIEWER) logEvent(`Latency #${msg.turn_id} [${msg.source || "llm"}]: STT=${msg.stt_ms}ms LLM=${msg.llm_ttft_ms}ms TTS=${msg.tts_first_audio_ms}ms E2E=${msg.e2e_first_audio_ms}ms`);
+            break;
+
+          case "pong":
+            if (typeof msg.t === "number") {
+              $("diagRtt").textContent = `${(performance.now() - msg.t).toFixed(1)} ms`;
+            }
+            break;
+
+          case "history_cleared":
+            $("feed").innerHTML = "";
+            assistantBubbles.clear();
+            if (!IS_VIEWER) logEvent("Session context cleared");
+            break;
+
+          case "config_ack":
+            if (typeof msg.proactive_interrupt === "boolean") setInterjectButton(msg.proactive_interrupt);
+            if (!IS_VIEWER) logEvent(`Config: VAD=${msg.vad_threshold} Barge=${msg.barge_in_threshold} Sil=${msg.silence_ms}ms AutoInt=${msg.proactive_interrupt}`);
+            break;
+
+          case "error":
+            logEvent(`ERROR [${msg.stage}]: ${msg.message}`);
+            break;
+        }
+      };
+
+      ws.onclose = () => {
+        $("wsSummary").textContent = IS_VIEWER ? "WS: Reconnecting to Mac..." : "WS: Reconnecting...";
+        $("wsSummary").style.color = "var(--coral)";
+        if (IS_DESK && (deskSessionActive || micActive)) {
+          stopDeskWatchdog();
+          deskSessionActive = false;
+          deskSleepAfterReply = false;
+          flushAudioPlayback("ws_closed");
+          releaseMicHardware("ws_closed");
+        }
+        setUIState("disconnected");
+        if (pingInterval) clearInterval(pingInterval);
+        reconnectTimer = setTimeout(connectWS, 2000);
+      };
+    }
+
+    $("btnMic").addEventListener("click", () => toggleMic());
+    $("orb").addEventListener("click", () => toggleMic());
+
+    if (IS_DESK && $("btnDeskMute")) {
+      $("btnDeskMute").style.display = "";
+      $("btnDeskMute").addEventListener("click", () => postDeskMute(!deskMuted));
+    }
+    if (IS_VIEWER && $("btnDeskMute")) {
+      $("btnDeskMute").style.display = "";
+      $("btnDeskMute").addEventListener("click", () => sendRemote("desk_mute", { muted: !deskMuted }));
+    }
+
+    if (IS_VIEWER) {
+      $("btnSttMode").addEventListener("click", () => sendRemote("set_stt_mode", { mode: sttMode === "local" ? "browser" : "local" }));
+    } else if ($("btnSttMode")) {
+      if (!SR_CLASS) $("btnSttMode").style.display = "none";
+      setSttMode(sttMode);
+      $("btnSttMode").addEventListener("click", () => {
+        setSttMode(sttMode === "local" ? "browser" : "local");
+      });
+    }
+
+    $("btnInterject").addEventListener("click", () => {
+      if (IS_VIEWER) { sendRemote("set_interject", { enabled: !proactiveInterrupt }); return; }
+      setInterjectButton(!proactiveInterrupt);
+      sendJSON({ type: "config", proactive_interrupt: proactiveInterrupt });
+    });
+
+    function manualInterrupt() {
+      if (IS_VIEWER) { sendRemote("barge_in"); return; }
+      flushAudioPlayback("manual_button");
+      sendJSON({ type: "barge_in" });
+    }
+    $("btnBarge").addEventListener("click", manualInterrupt);
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") manualInterrupt();
+    });
+
+    function resetContext() {
+      if (IS_VIEWER) { sendRemote("reset"); return; }
+      flushAudioPlayback("reset");
+      sendJSON({ type: "reset_history" });
+    }
+    $("btnReset").addEventListener("click", resetContext);
+
+    function submitText(val) {
+      val = (val || "").trim();
+      if (!val) return;
+      if (IS_VIEWER) { sendRemote("text_input", { text: val }); return; }
+      ensureAudioContext();
+      flushAudioPlayback("new_text");
+      sendJSON({ type: "text_input", text: val });
+    }
+    $("textForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      submitText($("textInput").value);
+      $("textInput").value = "";
+    });
+
+    // ---- Primary (desk): execute commands coming from remote viewers ----
+    function handleRemoteCmd(cmd) {
+      const a = cmd.action;
+      if (a !== "sync") logEvent(`Remote control from ${cmd.from || "viewer"}: ${a}`);
+      switch (a) {
+        case "toggle_mic": toggleMic("remote"); break;
+        case "barge_in": manualInterrupt(); break;
+        case "reset": resetContext(); break;
+        case "text_input": submitText(cmd.text); break;
+        case "set_interject":
+          setInterjectButton(Boolean(cmd.enabled));
+          sendJSON({ type: "config", proactive_interrupt: proactiveInterrupt });
+          break;
+        case "set_stt_mode": setSttMode(cmd.mode); break;
+        case "config": {
+          const v = cmd.values || {};
+          if (v.vad != null) $("rngVad").value = v.vad;
+          if (v.barge != null) $("rngBarge").value = v.barge;
+          if (v.sil != null) $("rngSil").value = v.sil;
+          if (v.spd != null) $("rngSpd").value = v.spd;
+          pushConfig();
+          break;
+        }
+        case "sync": publishUi(true); break;
+        case "reload": location.reload(); break;
+      }
+    }
+
+    // ---- Remote viewer: initial state + conversation replay ----
+    function applyRemoteHello(msg) {
+      deskConnected = Boolean(msg.desk_connected);
+      $("feed").innerHTML = "";
+      assistantBubbles.clear();
+      $("eventLog").textContent = (msg.log || []).join("\n") + ((msg.log || []).length ? "\n" : "");
+      $("eventLog").scrollTop = $("eventLog").scrollHeight;
+      if (msg.hello) {
+        if (msg.hello.out_rate) outSampleRate = msg.hello.out_rate;
+        if (typeof msg.hello.proactive_interrupt === "boolean") setInterjectButton(msg.hello.proactive_interrupt);
+        $("diagModels").textContent = `Whisper ${msg.hello.stt_model} · ${msg.hello.jarvis_brain_enabled ? "Jarvis Brain + HA" : msg.hello.llm_model} · Kokoro`;
+      }
+      if (msg.latency) {
+        const l = msg.latency;
+        $("latStt").textContent = `${l.stt_ms} ms`;
+        $("latLlm").textContent = `${l.llm_ttft_ms} ms`;
+        $("latTts").textContent = `${l.tts_first_audio_ms} ms`;
+        $("latE2e").textContent = `${l.e2e_first_audio_ms} ms`;
+      }
+      for (const ev of msg.feed || []) {
+        if (ev.type === "transcript") appendUserBubble(ev.text, ev.stt_ms || 0, Boolean(ev.cut_off));
+        else {
+          const entry = updateAssistantBubble(ev.turn_key || ev.turn_id, ev.text, Boolean(ev.interrupted), Boolean(ev.interjected));
+          if (entry && ev.type === "assistant_done" && !ev.interrupted && !ev.interjected) entry.pill.textContent = "done";
+        }
+      }
+      deskMuted = Boolean(msg.desk_muted);
+      applyRemoteUi(Object.assign({ deskMuted }, msg.ui || {}));
+      if (!msg.ui || !msg.ui.uiState) {
+        $("stateBadge").dataset.state = deskConnected ? "desk_standby" : "disconnected";
+        $("stateText").textContent = deskConnected ? "DESK STANDBY — WAITING FOR HEY JARVIS" : "MAC DESK OFFLINE";
+      }
+      logEvent(`Remote view of Mac desk instance (${deskConnected ? "desk online" : "desk OFFLINE"}, viewers=${msg.viewers})`);
+      if (deskConnected) sendRemote("sync");
+    }
+
+    function pushConfig() {
+      if (IS_VIEWER) {
+        refreshSliderLabels();
+        sendRemote("config", { values: { vad: $("rngVad").value, barge: $("rngBarge").value, sil: $("rngSil").value, spd: $("rngSpd").value } });
+        return;
+      }
+      const vad = parseFloat($("rngVad").value);
+      const barge = parseFloat($("rngBarge").value);
+      const sil = parseInt($("rngSil").value, 10);
+      const spd = parseFloat($("rngSpd").value);
+      $("lblVad").textContent = vad.toFixed(2);
+      $("lblBarge").textContent = barge.toFixed(2);
+      $("lblSil").textContent = `${sil} ms`;
+      $("lblSpd").textContent = `${spd.toFixed(2)}x`;
+      $("markStart").style.left = `${Math.round(vad * 100)}%`;
+      $("markBarge").style.left = `${Math.round(barge * 100)}%`;
+      sendJSON({
+        type: "config",
+        vad_threshold: vad,
+        barge_in_threshold: barge,
+        silence_ms: sil,
+        tts_speed: spd,
+        proactive_interrupt: proactiveInterrupt,
+      });
+      publishUi();
+    }
+    ["rngVad", "rngBarge", "rngSil", "rngSpd"].forEach((id) => {
+      $(id).addEventListener("change", pushConfig);
+      $(id).addEventListener("input", () => {
+        $("lblVad").textContent = parseFloat($("rngVad").value).toFixed(2);
+        $("lblBarge").textContent = parseFloat($("rngBarge").value).toFixed(2);
+        $("lblSil").textContent = `${$("rngSil").value} ms`;
+        $("lblSpd").textContent = `${parseFloat($("rngSpd").value).toFixed(2)}x`;
+      });
+    });
+
+    const canvas = $("orb");
+    const c2d = canvas.getContext("2d");
+    const freqBuf = new Uint8Array(128);
+    let phase = 0;
+
+    function renderOrb() {
+      requestAnimationFrame(renderOrb);
+      phase += 0.035;
+
+      if (actx && nextPlayTime > actx.currentTime) {
+        $("bufSec").textContent = `${(nextPlayTime - actx.currentTime).toFixed(1)}s`;
+      }
+
+      let outEnergy = 0;
+      if (outputAnalyser && activeSources.size > 0) {
+        outputAnalyser.getByteFrequencyData(freqBuf);
+        let sum = 0;
+        for (let i = 0; i < 48; i++) sum += freqBuf[i];
+        outEnergy = sum / (48 * 255);
+      }
+
+      const w = canvas.width, h = canvas.height, cx = w / 2, cy = h / 2;
+      c2d.clearRect(0, 0, w, h);
+
+      let color = [79, 209, 255];
+      let energy = Math.min(1, liveVadRms * 9);
+      if (uiState === "speaking" || activeSources.size > 0 || (IS_VIEWER && remoteUi.playing)) {
+        color = [255, 210, 122];
+        energy = IS_VIEWER ? 0.3 + 0.15 * Math.abs(Math.sin(phase * 3.1)) : Math.max(0.18, outEnergy * 1.45);
+      } else if (uiState === "user_speaking") {
+        color = [74, 222, 128];
+        energy = Math.max(0.22, Math.min(1, liveVadRms * 12));
+      } else if (uiState === "thinking") {
+        color = [255, 210, 122];
+        energy = 0.25 + 0.12 * Math.sin(phase * 2.4);
+      } else if (uiState === "interrupted") {
+        color = [255, 107, 107];
+        energy = 0.45;
+      }
+
+      const baseR = 88 + energy * 34;
+      const grad = c2d.createRadialGradient(cx, cy, 12, cx, cy, baseR * 1.55);
+      grad.addColorStop(0, `rgba(${color[0]}, ${color[1]}, ${color[2]}, 0.42)`);
+      grad.addColorStop(0.55, `rgba(${color[0]}, ${color[1]}, ${color[2]}, 0.12)`);
+      grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      c2d.fillStyle = grad;
+      c2d.beginPath();
+      c2d.arc(cx, cy, baseR * 1.55, 0, Math.PI * 2);
+      c2d.fill();
+
+      c2d.strokeStyle = `rgba(${color[0]}, ${color[1]}, ${color[2]}, 0.88)`;
+      c2d.lineWidth = 3;
+      c2d.beginPath();
+      const pts = 96;
+      for (let i = 0; i <= pts; i++) {
+        const a = (i / pts) * Math.PI * 2;
+        const wave = Math.sin(a * 5 + phase * 2) * (4 + energy * 16) + Math.cos(a * 3 - phase * 1.5) * (2 + energy * 10);
+        const r = baseR + wave;
+        const x = cx + Math.cos(a) * r;
+        const y = cy + Math.sin(a) * r;
+        if (i === 0) c2d.moveTo(x, y); else c2d.lineTo(x, y);
+      }
+      c2d.closePath();
+      c2d.stroke();
+    }
+
+    if (IS_VIEWER) {
+      $("btnMic").textContent = "Wake Desk Mic";
+      $("btnDeskMute").style.display = "";
+      $("orbHint").textContent = "Remote view — mirroring the Mac desk instance (audio stays on the Mac)";
+      $("textInput").placeholder = "Type a command for the Mac desk Jarvis...";
+    }
+    if (IS_DESK) {
+      $("btnMic").textContent = "Wake Desk Mic";
+      $("orbHint").textContent = 'Desk Standby — Waiting for "Hey Jarvis" (the microphone is with openWakeWord)';
+      setUIState("desk_standby");
+    }
+    connectWS();
+    renderOrb();
+  })();
+  </script>
+</body>
+</html>

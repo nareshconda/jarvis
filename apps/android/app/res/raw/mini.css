@@ -1,0 +1,21 @@
+html.jd-mini,html.jd-mini body{background:#0c1b24!important;overflow:hidden!important}
+html.jd-mini body>*:not(main):not(svg):not(script){display:none!important}
+html.jd-mini main.voice{position:fixed!important;inset:0!important;display:block!important;height:auto!important}
+html.jd-mini .stage{position:absolute!important;inset:0!important;display:block!important;padding:0!important;text-align:left!important}
+html.jd-mini #orbBtn{position:absolute!important;left:14px!important;top:14px!important;width:76px!important;height:76px!important}
+html.jd-mini #stateBadge{position:absolute!important;left:106px!important;right:150px!important;top:15px!important;margin:0!important;font-size:17px!important;line-height:26px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.jd-mini #orbHint,html.jd-mini #livePartial{position:absolute!important;left:106px!important;right:16px!important;top:48px!important;margin:0!important;max-width:none!important;min-height:0!important;font-size:15px!important;line-height:21px!important}
+html.jd-mini #livePartial{max-height:84px;overflow:hidden}
+html.jd-mini #livePartial:empty{display:none!important}
+html.jd-mini .stage:has(#livePartial:not(:empty)) #orbHint,html.jd-mini main.voice:has(#talk.begun) #orbHint{display:none!important}
+html.jd-mini .stage:has(#livePartial:not(:empty))+#talk,html.jd-mini #talk:not(.begun){display:none!important}
+html.jd-mini #talk{position:absolute!important;left:106px!important;right:16px!important;top:46px!important;bottom:62px!important;border:0!important;display:block!important}
+html.jd-mini #feed{position:absolute!important;inset:0!important;padding:0!important;border:0!important;display:flex!important;flex-direction:column-reverse!important;overflow-y:auto!important}
+html.jd-mini #feed>*{display:none!important}
+html.jd-mini #feed>*:last-child{display:block!important;margin:0 0 auto!important;max-width:none!important}
+html.jd-mini #feed .bubble,html.jd-mini #feed .body{background:none!important;padding:0!important;max-width:none!important;font-size:15px!important;line-height:21px!important}
+html.jd-mini #feed .bubble{color:#8fa6b2!important}
+html.jd-mini #textForm,html.jd-mini #btnReset{display:none!important}
+html.jd-mini .controls{position:absolute!important;right:14px!important;bottom:12px!important;margin:0!important;gap:10px!important}
+html.jd-mini #btnMic,html.jd-mini #btnBarge{width:42px!important;height:42px!important}
+html.jd-mini #btnMic .ico{width:20px!important;height:20px!important}

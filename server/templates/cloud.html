@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cloud / Jarvis</title>
+<style>
+  body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: #050a0f; color: #d7f3fb; font: 15px system-ui, sans-serif; }
+  header { display: flex; align-items: center; gap: 10px; padding: 8px 14px; }
+  header b { flex: 1; } a, button { color: #00d2ff; background: none; border: 1px solid #1d4552; border-radius: 8px; padding: 8px 12px; font: inherit; text-decoration: none; cursor: pointer; }
+  iframe { flex: 1; border: 0; background: #0b1820; } p { margin: auto; max-width: 420px; text-align: center; padding: 20px; }
+</style>
+</head>
+<body>
+<header><a href="./" aria-label="Back to Jarvis">Jarvis</a><b>Cloud</b>{% if files_url %}<button type="button" id="in">Sign in</button><a href="{{ files_url }}" target="_blank" rel="noopener">Open</a>{% endif %}</header>
+{% if files_url %}<iframe id="f" src="{{ files_url }}" title="Your files" allow="fullscreen"></iframe>
+<script>
+/* Many sign-in pages refuse to open in a frame: sign in in a tab of its own, then the frame is loaded again. */
+document.getElementById("in").addEventListener("click", () => {
+  const w = window.open({{ files_url|tojson }}, "_blank"), f = document.getElementById("f");
+  if (w) { const t = setInterval(() => { if (w.closed) { clearInterval(t); f.src = f.src; } }, 800); }
+});
+</script>{% else %}<p>No file service is set up yet. Put its address in FILES_URL_LAN (and FILES_URL_PUBLIC) in .env.</p>{% endif %}
+</body>
+</html>

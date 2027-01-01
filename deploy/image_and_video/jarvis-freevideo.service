@@ -1,0 +1,11 @@
+# FreeVideo (ComfyUI) for Jarvis. Started and stopped by Jarvis (pc_media.py); never starts by itself.
+[Unit]
+Description=FreeVideo for Jarvis (on demand)
+
+[Service]
+Type=simple
+WorkingDirectory=%h/jarvis-media/FreeVideo
+# Listens on this PC only; Jarvis comes in over SSH.
+ExecStart=/usr/bin/env bash %h/jarvis-media/FreeVideo/freevideo server --foreground --listen 127.0.0.1 --port 8188
+Restart=no
+TimeoutStopSec=30

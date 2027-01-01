@@ -84,6 +84,12 @@ When a request needs a PC that doesn't answer pings, Jarvis tries, for up to abo
 - `DEVICEn_WOL_MAC`: sends a Wake-on-LAN magic packet. Enable WoL in the BIOS. The server
   must be on the same LAN; for a container use `network_mode: host`.
 
+## Turning a PC off, asleep or around
+
+If a smart plug or Home Assistant button controls a PC, name it: `DEVICEn_POWER_HA_SWITCH`, `DEVICEn_REBOOT_HA_BUTTON`,
+`DEVICEn_SUSPEND_HA_BUTTON`. Then "turn off the gaming PC" works, and by voice Jarvis asks first.
+`DEVICE2_IDLE_SLEEP_SECS=1800` puts the second PC to sleep after half an hour without work.
+
 ## Mac extras (optional)
 
 These let Jarvis free memory before loading a big model:
