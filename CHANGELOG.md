@@ -1,5 +1,10 @@
 # Changes
 
+## 11.0.1
+
+- The Android and desktop apps now carry the project's own logo. The icon in 11.0.0 was not ours to share, so please use this version
+- Pictures of the apps in the README
+
 ## 11.0.0
 
 The first version meant for everybody's home rather than one.
