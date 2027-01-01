@@ -93,8 +93,7 @@ only shown to your own models, unless you change that setting yourself. See
 By [Naresh Conda](https://github.com/nareshconda). It began as a fork of
 [Infatoshi/llama-va](https://github.com/Infatoshi/llama-va) and has been rewritten since. It was a hobby project to learn
 how local AI and a homelab work, and it is shared in the hope that it helps you do the same. The work of others that it
-builds on is in [NOTICE.md](NOTICE.md).
-I am not an expert in building apk files and installer applications so used Claude to produce the compiler for the installable apps which has been proof read.
+builds on is in [NOTICE.md](NOTICE.md). I'm not an expert in building APK files and installers, so I used Claude to write the build scripts for the apps, and I reviewed them.
 
 "Jarvis" is only the default name. `JARVIS_ASSISTANT_NAME` changes it. This project has no connection to any film, comic
 or company.
