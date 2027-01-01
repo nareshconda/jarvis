@@ -1,0 +1,14 @@
+# Stable Diffusion for Jarvis. Started and stopped by Jarvis (pc_media.py); never starts by itself.
+[Unit]
+Description=Stable Diffusion for Jarvis (on demand)
+
+[Service]
+Type=simple
+WorkingDirectory=%h/stable-diffusion-webui
+# As if restarted, so it doesn't open a browser window. Listens on this PC only; Jarvis comes in over SSH.
+Environment=SD_WEBUI_RESTARTING=1
+Environment=PYTHONUNBUFFERED=1
+ExecStart=%h/stable-diffusion-webui/venv/bin/python launch.py --skip-prepare-environment --api --port 7860 --xformers --medvram-sdxl --no-half-vae
+Restart=no
+TimeoutStartSec=90
+TimeoutStopSec=15

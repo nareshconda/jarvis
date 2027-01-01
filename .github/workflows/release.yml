@@ -1,0 +1,91 @@
+# Builds the apps. Started by hand (Actions > Build the apps > Run workflow, or python build.py), or by pushing a version tag such as v11.0.0.
+# A tag also makes a draft release with the files in it. You look at it and publish it yourself.
+name: Build the apps
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: Which app
+        type: choice
+        default: all
+        options: [all, android, linux, windows, mac]
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+
+jobs:
+  android:
+    if: github.event_name == 'push' || inputs.what == 'all' || inputs.what == 'android'
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-java@v6
+      with: {distribution: temurin, java-version: "17"}
+    - name: Your signing key, if this repository has one
+      env:
+        KEY: ${{ secrets.ANDROID_KEY_P12_BASE64 }}
+        PASS: ${{ secrets.ANDROID_KEY_PASS }}
+      run: |
+        if [ -n "$KEY" ]; then
+          umask 077
+          printf '%s' "$KEY" | base64 -d > apps/android/key.p12
+          printf '%s' "$PASS" > apps/android/key.pass
+        else
+          echo "::warning::No signing key in this repository's secrets, so this app is signed with a key for one time. It can't update an app you installed before. See apps/android/README.md."
+        fi
+    - run: apps/android/test/run.sh
+    - run: apps/android/build.sh
+    - uses: actions/upload-artifact@v7
+      with: {name: android, path: apps/android/dist/*.apk, if-no-files-found: error}
+
+  linux:
+    if: github.event_name == 'push' || inputs.what == 'all' || inputs.what == 'linux'
+    runs-on: ubuntu-24.04
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-python@v7
+      with: {python-version: "3.13"}
+    - run: |
+        sudo apt-get update
+        sudo apt-get install -y gcc binutils squashfs-tools libsquashfuse-dev zlib1g-dev libzstd-dev liblzma-dev liblz4-dev liblzo2-dev libxcb-cursor0 libxkbcommon-x11-0 libnss3 libegl1 libgl1
+    - run: python apps/desktop/build.py
+    - uses: actions/upload-artifact@v7
+      with: {name: linux, path: apps/desktop/dist/*, if-no-files-found: error}
+
+  windows:
+    if: github.event_name == 'push' || inputs.what == 'all' || inputs.what == 'windows'
+    runs-on: windows-2025
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-python@v7
+      with: {python-version: "3.13"}
+    - run: python apps/desktop/build.py
+    - uses: actions/upload-artifact@v7
+      with: {name: windows, path: apps/desktop/dist/*, if-no-files-found: error}
+
+  mac:
+    if: github.event_name == 'push' || inputs.what == 'all' || inputs.what == 'mac'
+    runs-on: macos-15
+    steps:
+    - uses: actions/checkout@v7
+    - uses: actions/setup-python@v7
+      with: {python-version: "3.13"}
+    - run: python apps/desktop/build.py
+    - uses: actions/upload-artifact@v7
+      with: {name: mac, path: apps/desktop/dist/*, if-no-files-found: error}
+
+  draft:
+    if: github.event_name == 'push'
+    needs: [android, linux, windows, mac]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/download-artifact@v8
+      with: {path: files, merge-multiple: true}
+    - run: |
+        cd files && sha256sum * > SHA256SUMS
+        gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "Jarvis $GITHUB_REF_NAME" --notes "The Windows and Mac apps are beta. SHA256SUMS has the fingerprint of each file." *
+      env:
+        GH_TOKEN: ${{ github.token }}

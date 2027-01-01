@@ -1,22 +1,24 @@
-# docker compose up -d      (after `python setup.py` has written .env)
+# python setup.py        writes .env
+# docker compose up -d   starts Jarvis
 services:
   jarvis:
     build: .
     container_name: jarvis
     restart: unless-stopped
-    env_file: .env
-    # host networking lets Jarvis ping your PCs, send Wake-on-LAN and reach
-    # LAN services exactly as if it ran on the host
+    # Jarvis pings your PCs, wakes them and reaches things on your network as if it ran on this machine itself (Linux).
     network_mode: host
     volumes:
-      - ./data:/app/data                 # chats + memory (set the DB paths below)
-      - ./config:/app/config:ro          # optional JSON configs
-      - ./generated:/app/generated
-      # - /path/to/certs:/certs:ro       # then SSL_CERT_FILE=/certs/cert.pem ...
-      # - ~/.ssh:/root/.ssh:ro           # only if you use DEVICEn_SSH_USER / FILE_SEARCH_SSH_HOST
-    environment:
-      MEMORY_DB_PATH: /app/data/jarvis_memory.db
-      JARVIS_DB_PATH: /app/data/jarvis.db
-    # Voice loop needs the server's microphone/speaker:
-    # devices:
-    #   - /dev/snd:/dev/snd
+      - ./.env:/app/.env:ro
+      - ./config:/app/config:ro
+      - ./data:/app/data                   # chats, memory, uploads, pictures it made. Back this up.
+      # - /path/to/certs:/certs:ro         # then SSL_CERT_FILE=/certs/cert.pem and SSL_KEY_FILE=/certs/key.pem
+      # - /srv/files:/srv/files:ro         # folders it may search, named in FILE_SEARCH_ROOTS
+      # - ~/.ssh:/root/.ssh:ro             # only for DEVICEn_SSH_USER or FILE_SEARCH_SSH_HOST
+
+  # Speech. Start it with: docker compose --profile voice up -d
+  # It then answers at http://<this machine>:8880, which is KOKORO_TTS_URL in .env.
+  kokoro:
+    image: ghcr.io/remsky/kokoro-fastapi-cpu:latest
+    profiles: [voice]
+    restart: unless-stopped
+    ports: ["8880:8880"]

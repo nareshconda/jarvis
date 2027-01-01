@@ -1,0 +1,5 @@
+{
+  "_comment": "Copy to config/monitors.json. Spoken name -> the name KDE gives that screen (run kscreen-doctor -o on the PC).",
+  "main": "DP-1",
+  "tv": "HDMI-A-1"
+}

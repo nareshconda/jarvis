@@ -1,118 +1,101 @@
-# Jarvis — a self-hosted, multi-device AI assistant
+# Jarvis
 
-Jarvis runs on any always-on Linux box (a Raspberry Pi 5 works well) and
-orchestrates the computers you already own: your GPU PCs and your Mac run the
-models through **Ollama**, and cloud models step in when you want them.
+A private assistant that runs on your own computers. One small always-on machine, such as a Raspberry Pi 5, holds
+everything together. Your PCs and Mac run the models. You talk to it from a browser, an Android phone or the desktop.
 
-**What it does**
+![Jarvis in a browser and on a phone](docs/img/jarvis.webp)
 
-- **Chat** in a web UI (installable as a phone app) with local or cloud models, file and
-  image attachments, web search, memory, and code-aware answers
-- **Pick the device per message**: every Ollama machine you configure shows up in the UI with
-  Fast/Better modes. Offline PCs are woken through Home Assistant or Wake-on-LAN.
-- **Agent mode**: multi-step tasks on your PCs, such as creating projects, running commands,
-  launching apps, and (on KDE Wayland) **seeing the screen and using the mouse and keyboard**
-- **Images** with Stable Diffusion (A1111/Forge) on any device, or cloud image models
-- **Video** with ComfyUI (FreeVideo / Wan 2.2), including long clips stitched from chunks
-- **Voice**: wake word on the server, a phone endpoint for shortcuts, and local Kokoro or ElevenLabs TTS
-- **Home Assistant**: lights, switches, device state and power, reminders, to-dos, a security alarm
-- **Nextcloud** notes, contacts, calendar and mail · **Immich** photo search (including text in photos)
-- **WhatsApp** through Twilio · **screen watching** (alerts/logs to chat or your phone) · k3s control
+## What is in here
 
-Each feature turns on when you fill in its settings in `.env`; anything left empty stays off.
+| Folder | What it is |
+|---|---|
+| [`server/`](server/) | Jarvis itself and its web pages: chat, voice, notes, home, kiosk |
+| [`voice/`](voice/) | Talking hands-free. You can interrupt it, and it can interrupt you |
+| [`apps/android/`](apps/android/) | The Android app: voice assistant, home screen with a dashboard, "Hey Jarvis" |
+| [`apps/desktop/`](apps/desktop/) | The desktop app for Linux, and as a beta for Windows and macOS |
+| [`pc_agent/`](pc_agent/) | The helper that lets Jarvis open programs and work on a Linux PC |
+| [`meetings/`](meetings/) | Turns a recording into who said what, decisions and tasks, on a Mac |
+| [`deploy/`](deploy/) | Starting it all with the computer: systemd, launchd, Kubernetes, image and video programs, a camera |
+| [`build.py`](build.py) | Builds the apps: `.apk`, `.AppImage`, `.exe`, `.dmg` |
 
-```
-             ┌──────────── your LAN ────────────┐
- phone/PC ─▶ │  Jarvis server (Pi / NAS / box)  │──▶ cloud APIs (optional)
- browser     │   ├─ Ollama on PC 1  (slot heavy)│
-             │   ├─ Ollama on PC 2  (slot light)│
-             │   ├─ Ollama on a Mac (slot mac)  │
-             │   ├─ PC agent on each PC         │
-             │   └─ Home Assistant / Nextcloud… │
-             └──────────────────────────────────┘
-```
+Two parts have a repository of their own: [jarvis-brain](https://github.com/nareshconda/jarvis-brain), your notes as a
+3D graph that answers questions, and [freefall-gui](https://github.com/nareshconda/freefall-gui), for long tasks on a PC.
 
-## Quick start
+## What it can do
 
-**1. Get the code and configure it**
+- **Chat** with models on your own machines through [Ollama](https://ollama.com), or with cloud models if you add a key. You pick the machine for each message, and a sleeping PC is woken up.
+- **Voice** in real time with Whisper and Kokoro on your own hardware.
+- **Home**: lights, switches, scenes, TV, reminders and your dashboard through Home Assistant.
+- **Your things**: notes, contacts, calendar, mail and files in Nextcloud, photos in Immich.
+- **Your PC**: open and close programs, look at the screen when you ask, and do tasks with the mouse and keyboard.
+- **Your phone**: "send Anna a WhatsApp saying I'm on my way". It shows each step and asks before it sends.
+- **Pictures and video** with Stable Diffusion and ComfyUI.
+- **Meetings**: a transcript with names, decisions and tasks, without the recording leaving your home.
+
+Everything is optional. What you don't set up stays off, and its buttons don't show.
+
+## Start
+
+You need a computer with Linux that stays on, and [Ollama](https://ollama.com) on any machine that can run a model.
 
 ```bash
 git clone https://github.com/nareshconda/jarvis.git && cd jarvis
-python3 setup.py            # guided: users, devices (scans each Ollama for models), keys, integrations
-```
-
-The wizard writes `.env` (readable only by you) and then tests every service it configured.
-You can also copy `.env.example` to `.env` and edit it by hand. Every setting is
-documented in that file.
-
-**2. Run it**
-
-With Docker:
-
-```bash
+python3 setup.py            # asks about you, your machines and your services, and writes .env
 docker compose up -d
-docker compose logs -f
 ```
 
-Or directly on Debian, Ubuntu or Raspberry Pi OS:
+Open `http://<that computer>:5006` and sign in. `python3 setup.py check` tells you what can't be reached.
+
+<details><summary>Without Docker</summary>
 
 ```bash
-sudo apt install -y python3-venv portaudio19-dev ffmpeg iputils-ping openssh-client plocate
-python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt
-python jarvis_server.py
+sudo apt install -y python3-venv ffmpeg iputils-ping openssh-client plocate tesseract-ocr
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+.venv/bin/python server/jarvis_server.py
 ```
 
-Open `http://<server-ip>:5006` and sign in with a user from `JARVIS_USERS`.
+Needs Python 3.12 or newer. [`deploy/systemd/jarvis.service`](deploy/systemd/jarvis.service) starts it with the computer.
+</details>
 
-**3. Add your devices**
+Then, in the order most people want them:
 
-On each machine that should run models:
+1. [Add your PCs and Mac](docs/DEVICES.md)
+2. [Connect Home Assistant, Nextcloud, Immich and the rest](docs/INTEGRATIONS.md)
+3. [Turn on https](docs/REMOTE_ACCESS.md). Browsers and the apps only allow a microphone on a secure page
+4. [Set up voice](docs/VOICE.md)
+5. [Install the apps](docs/APPS.md)
 
-- Install [Ollama](https://ollama.com) and make it listen on the LAN (`OLLAMA_HOST=0.0.0.0`).
-- Pull the models you want, for example `ollama pull qwen3.5:9b`.
-- Run `python setup.py devices` on the server.
+## Build the apps
 
-Reload the web UI and the new device appears. See **[docs/DEVICES.md](docs/DEVICES.md)**.
+```bash
+python3 build.py
+```
 
-**4. Optional extras**
+It asks which one you want. An app for a PC can only be built on that kind of PC, so for the others it offers to have
+GitHub's free build machines do it in your own copy of this repository. More in [docs/APPS.md](docs/APPS.md).
 
-| Feature | How |
+| App | State |
 |---|---|
-| Agent mode / launching apps on a PC | [pc_agent/README.md](pc_agent/README.md) |
-| Stable Diffusion images | [docs/INTEGRATIONS.md#stable-diffusion](docs/INTEGRATIONS.md#stable-diffusion) |
-| Video (ComfyUI) | [comfyui/README.md](comfyui/README.md) |
-| Home Assistant, Nextcloud, Immich, WhatsApp, voice | [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) |
-| Mac wake-word voice client | [mac/](mac/) |
-| Kubernetes (k3s) deployment | [k8s/](k8s/) |
+| Android 10 and newer | Used every day |
+| Linux, x86-64, desktops with XWayland such as KDE Plasma | Used every day |
+| Windows 10 and 11 | **Beta.** Built and partly tested by machine, not yet tried by a person |
+| macOS 15 and newer | **Beta.** The same |
 
-## Configuration files
+## What stays at home
 
-| File | Purpose |
-|---|---|
-| `.env` | everything: devices, models, keys, URLs, users (see `.env.example`) |
-| `config/home_assistant.json` | spoken names, alarm lights and status devices (copy the `.example`) |
-| `config/k3s.json` | deployments Jarvis may restart or scale |
-| `config/app_aliases.json` | extra spoken names for apps |
-
-## Security
-
-- Keep the server on your LAN. If you expose it, put it behind HTTPS (`SSL_CERT_FILE`/`SSL_KEY_FILE`
-  or a reverse proxy) and use long PINs.
-- `.env`, the chat database and memory are in `.gitignore`. Never commit them.
-- The PC agent only runs allow-listed actions and needs `AGENT_TOKEN`. Never expose it to the internet.
-- Text from web pages, files and screens is treated as data, never as instructions.
-- Agent mode will not type into password fields and won't check out or pay. You keep a kill switch.
-
-See [SECURITY.md](SECURITY.md).
+Models on your own machines, your chats, files, voice and screen pictures stay on your network. Something goes out only
+when it has to: to a cloud model you picked, for a web search or the weather, or to a service you connected. Pictures of your screen or phone are
+only shown to your own models, unless you change that setting yourself. See
+[SECURITY.md](SECURITY.md).
 
 ## Credits
 
-By Naresh Conda. Started as a fork of [Infatoshi/llama-va](https://github.com/Infatoshi/llama-va) and grew from there.
-Started off as a learning Hobby to understand how local AI and homelab works, now publishing this out to the wild as sharing is caring <3
-Uses Ollama, Flask, ComfyUI, AUTOMATIC1111/Forge, Kokoro, Home Assistant, Nextcloud and Immich.
-"Jarvis" is just the default name. Set `JARVIS_ASSISTANT_NAME` to anything you like.
+By [Naresh Conda](https://github.com/nareshconda). It began as a fork of
+[Infatoshi/llama-va](https://github.com/Infatoshi/llama-va) and has been rewritten since. It was a hobby project to learn
+how local AI and a homelab work, and it is shared in the hope that it helps you do the same. The work of others that it
+builds on is in [NOTICE.md](NOTICE.md).
 
-## License
+"Jarvis" is only the default name. `JARVIS_ASSISTANT_NAME` changes it. This project has no connection to any film, comic
+or company.
 
-[MIT](LICENSE)
+[MIT licence](LICENSE)

@@ -9,7 +9,8 @@ Every integration is optional. Set its `.env` values to turn it on; restart the 
 
    - **Phone push:** set `HA_NOTIFY_SERVICE` to your phone's notify service, e.g.
      `mobile_app_my_phone` (find it under Developer tools → Actions → `notify.`).
-   - **Header shortcut:** set `HA_URL_PUBLIC` if you reach HA remotely.
+   - **The button when you are away:** set `HOME_ASSISTANT_URL_PUBLIC`.
+   - **Your dashboard in Jarvis:** the Home page draws the one you keep in Home Assistant. For another one than the default, set `HA_DASHBOARD` to its url name.
 
 3. Optional: copy `config/home_assistant.example.json` to `config/home_assistant.json` to add
    spoken names, the lights that flash on the security alarm, and the devices in "status report".
@@ -18,53 +19,18 @@ Jarvis already fuzzy-matches your HA entities by their friendly names, so "turn 
 desk lamp" works without any aliases. Aliases are for nicknames.
 
 **Jarvis inside HA (Ingress / iframe):** set `JARVIS_TRUSTED_PROXY_IPS` to your Home Assistant
-host's IP. Requests that come through HA from that IP are treated as the owner. Everything
-else still needs a login.
+host's own IP and nothing else. **Everything that comes from that address counts as the owner**, so anybody who can open
+Jarvis in your Home Assistant can use it as you. Leave it empty to sign in there too.
 
 Reminders, to-dos and the calendar use `HA_REMINDER_TODO`, `HA_TODO_ENTITY` and
 `HA_CALENDAR_ENTITY`. Create those lists and calendars in HA first, or change the ids.
 
-## Stable Diffusion
+**TV:** set `TV_REMOTE_ENTITY` to an Android TV remote and `TV_POWER_ENTITY` to what shows whether the TV is on.
+Then "open YouTube on the TV", "pause" and "turn the TV off" work.
 
-Jarvis uses the AUTOMATIC1111-compatible API, which Forge also provides. Start the web UI with
-**`--api --listen`**:
+## Pictures, video and voice
 
-```bash
-SD_DIR=~/stable-diffusion-webui-forge ./sd/start_sd.sh
-```
-
-The script adds `--api --listen --port 7860` plus VRAM-appropriate flags (`--xformers`,
-`--medvram` for 8 GB, Apple Silicon flags on a Mac). Pass extra flags with
-`SD_EXTRA_ARGS="--ckpt-dir /data/models"`.
-
-In `.env`:
-
-```
-DEVICE1_SD_URL=http://192.168.1.21:7860   # default: http://DEVICE1_IP:7860
-SD_HEAVY_MODEL=juggernautXL_v9            # checkpoint name as shown in the SD dropdown
-SD_STEPS=28
-SD_WIDTH=1024
-SD_HEIGHT=1024
-```
-
-`SD_LIGHT_MODEL` / `DEVICE2_SD_URL` and `SD_MAC_MODEL` / `MAC_*` do the same for the other slots.
-
-## Video (ComfyUI)
-
-See [../comfyui/README.md](../comfyui/README.md).
-
-## Voice
-
-- **Local text-to-speech:** run [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI)
-  (`docker run -p 8880:8880 ghcr.io/remsky/kokoro-fastapi-cpu`), then set
-  `KOKORO_TTS_URL=http://HOST:8880` and `KOKORO_VOICE`.
-- **ElevenLabs:** leave `KOKORO_TTS_URL` empty and set `ELEVENLABS_API_KEY` and
-  `ELEVENLABS_VOICE_ID`.
-- **Server microphone:** set `MIC_DEVICE_INDEX`. List the devices with
-  `python -c "import pyaudio;p=pyaudio.PyAudio();[print(i,p.get_device_info_by_index(i)['name']) for i in range(p.get_device_count())]"`.
-- **Phone shortcuts:** POST `{"text": "...", "llm_mode": "mac"}` to `/api/voice/phone` with
-  the header `X-Jarvis-Token: <JARVIS_API_TOKEN>`. The reply includes text and an audio URL.
-- **Mac wake word:** [../mac/](../mac/) (openWakeWord, then a macOS Shortcut).
+See [IMAGES_AND_VIDEO.md](IMAGES_AND_VIDEO.md) and [VOICE.md](VOICE.md).
 
 ## Nextcloud
 
@@ -102,4 +68,28 @@ about new critical alerts"*. This needs the PC agent and a local vision model
 
 To let Jarvis restart or scale deployments ("restart grafana"), copy
 `config/k3s.example.json` to `config/k3s.json` and mount a kubeconfig. Example manifests
-to run Jarvis itself on k3s are in [../k8s/](../k8s/).
+to run Jarvis itself on k3s are in [../deploy/kubernetes/](../deploy/kubernetes/).
+
+## The brain
+
+[jarvis-brain](https://github.com/nareshconda/jarvis-brain) turns your chats and notes into pages that link to each other.
+Set `BRAIN_ASK_URL` and `BRAIN_ASK_TOKEN`, and Jarvis looks things up there and shows them as a 3D graph.
+
+## Your computers' load on the Home page
+
+Install [node_exporter](https://github.com/prometheus/node_exporter) on each machine and name them:
+
+```
+HOME_SERVERS=Mac mini=192.168.1.20:9100,Server=192.168.1.10:9100
+```
+
+The last one's disks are shown too. With `PROMETHEUS_URL` the graphs reach back; without it they start when you open the page.
+
+## Camera
+
+[`deploy/camera/camera_agent.py`](../deploy/camera/camera_agent.py) watches a USB camera on the server. "Turn on the
+security alarm" makes it record when something moves, and flashes the lights named in `config/home_assistant.json`.
+
+## Scripts of your own
+
+Send `X-Jarvis-Token: <JARVIS_API_TOKEN>` and you are the owner, for any address the web pages use.

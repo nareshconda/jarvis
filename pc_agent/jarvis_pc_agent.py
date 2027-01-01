@@ -21,10 +21,10 @@ v10 — DESKTOP CONTROL ("computer use"):
 
 Run:
     pip install flask --break-system-packages
-    AGENT_TOKEN="some-long-secret" AGENT_PORT=8765 python3 jarvis_pc_agent.py
+    AGENT_TOKEN=CHANGE_ME AGENT_PORT=8765 python3 jarvis_pc_agent.py
 """
 
-import os, sys, subprocess, shlex, json, platform, re, time, socket, signal, tempfile, threading, datetime
+import hmac, os, sys, subprocess, shlex, json, platform, re, time, socket, signal, tempfile, threading, datetime
 from flask import Flask, request, jsonify
 
 # -----------------------------------------------------------------------------
@@ -90,7 +90,7 @@ ACTION_TIMEOUTS = {
 }
 
 if not AGENT_TOKEN:
-    print("WARNING: AGENT_TOKEN is empty — set it before exposing on the LAN!")
+    sys.exit("AGENT_TOKEN is not set. This program controls your PC, so it doesn't start without one. See README.md.")
 
 # -----------------------------------------------------------------------------
 # ALLOWLIST — the ONLY commands the agent may run.
@@ -973,11 +973,13 @@ def _type_text(text, method="paste", enter=False):
 
 
 # ------------------------------------------------------------ screen capture
-def _capture_screen(max_side=None, window=None):
+def _capture_screen(max_side=None, window=None, only_allowed=False, screen=None):
     """Full-desktop screenshot -> dict with base64 PNG + geometry for mapping
     the vision model's coordinates back onto the real screen.
     window=<title substring>: crop to that window (it must be visible, not
-    covered/minimised) — far fewer pixels for a vision model to read."""
+    covered/minimised) — far fewer pixels for a vision model to read.
+    only_allowed: without a window, keep only the monitors the owner ticked in the
+    Jarvis app (pc_screens.py), or the one named by `screen`. Never more than that."""
     import base64 as _b64
     _session_sync()                               # spectacle needs the LIVE Wayland session
     max_side = int(max_side or SCREEN_MAX_SIDE)
@@ -1019,8 +1021,11 @@ def _capture_screen(max_side=None, window=None):
         except Exception as e:
             last_err = f"{cmd[0]}: {e}"
     if not (os.path.isfile(shot) and os.path.getsize(shot) > 1000):
+        if only_allowed and os.path.exists(shot):
+            os.remove(shot)
         return {"ok": False, "error": f"Screen capture failed. {last_err}"}
     ow = oh = sw = sh = 0
+    names = None                                    # the monitors in the picture, when only_allowed cut it
     try:
         from PIL import Image
         img = Image.open(shot).convert("RGB")
@@ -1044,12 +1049,22 @@ def _capture_screen(max_side=None, window=None):
                    min(oh, int((crop_win["y"] - g.get("y", 0) + crop_win["h"]) * sc)))
             if box[2] > box[0] and box[3] > box[1]:
                 img = img.crop(box)
+        elif only_allowed:
+            import pc_screens
+            img = pc_screens.only_allowed(img, screen)
+            names = [s["name"] for s in pc_screens.pick(pc_screens.layout(), pc_screens.allowed(), screen)]
+            cut_w, cut_h = img.size
         img.thumbnail((max_side, max_side))
         sw, sh = img.size
         # JPEG: ~5x smaller and much faster to encode than optimised PNG
         img.convert("RGB").save(shot, "JPEG", quality=int(os.getenv("JARVIS_SHOT_QUALITY", "82")))
-    except Exception:
-        pass                                            # Pillow optional
+    except Exception as e:
+        if only_allowed and not crop_win:               # never the whole desktop instead
+            os.remove(shot)
+            say = (str(e) if type(e).__name__ == "NoScreen" else
+                   "I couldn't cut the picture down to the screens you allow, so I didn't look.")
+            return {"ok": False, "say": say, "error": say}
+        # Pillow optional
     try:
         with open(shot, "rb") as f:
             b64 = _b64.b64encode(f.read()).decode()
@@ -1066,6 +1081,9 @@ def _capture_screen(max_side=None, window=None):
         return {"ok": True, "image_b64": b64, "window": crop_win["name"],
                 "window_id": crop_win["id"], "sent_w": sw, "sent_h": sh,
                 "coords_note": "x,y 0-1000 over THIS window image; pass window_id with clicks"}
+    if names:
+        return {"ok": True, "image_b64": b64, "screens": names, "orig_w": cut_w, "orig_h": cut_h,
+                "sent_w": sw, "sent_h": sh}
     return {"ok": True, "image_b64": b64, "orig_w": ow, "orig_h": oh,
             "sent_w": sw, "sent_h": sh, "geometry": _desktop_geometry(),
             "coords_note": "x,y for GUI actions are normalised 0-1000 over this whole image"}
@@ -1179,9 +1197,11 @@ def handle_gui(action, args):
 
     try:
         if action == "screen_capture":
-            shot = _capture_screen(args.get("max_side"), args.get("window"))
+            shot = _capture_screen(args.get("max_side"), args.get("window"),
+                                   bool(args.get("only_allowed")), args.get("screen"))
             if not shot.get("ok"):
-                return _gui_resp(action, False, stderr=shot.get("error", "capture failed"))
+                return _gui_resp(action, False, stderr=shot.get("error", "capture failed"),
+                                 **({"say": shot["say"]} if shot.get("say") else {}))
             b64 = shot.pop("image_b64")
             return _gui_resp(action, True,
                              (f"Captured window '{shot['window']}' ({len(b64) // 1024} KB, "
@@ -1633,9 +1653,8 @@ def do_unmount_smb(args: dict) -> dict:
 def _authorized(req) -> bool:
     auth = req.headers.get("Authorization", "")
     if auth.startswith("Bearer "):
-        return auth[7:] == AGENT_TOKEN and bool(AGENT_TOKEN)
-    # also allow ?token= for easy curl testing
-    return req.args.get("token") == AGENT_TOKEN and bool(AGENT_TOKEN)
+        return hmac.compare_digest(auth[7:].encode(), AGENT_TOKEN.encode())
+    return False
 
 @app.before_request
 def _gate():
@@ -2019,6 +2038,88 @@ def _run_inner():
         return jsonify({"ok": False, "error": "command timed out", "action": action}), 504
     except Exception as e:
         return jsonify({"ok": False, "error": str(e), "action": action}), 500
+
+# =============================================================================
+# Freefall bridge: lets the Jarvis server start Freefall on this PC and use it.
+# Freefall keeps listening on this PC only; its token never leaves it. Every
+# route here needs the agent token, like the rest of this server.
+# =============================================================================
+import urllib.error, urllib.request
+
+FREEFALL_ENV   = os.path.expanduser("~/.config/freefall-gui/gui.env")
+FREEFALL_UNITS = ["freefall-gui", "freefall-companion"]
+_FREEFALL_HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+def _freefall_call(name, body=None, timeout=60):
+    """One call to Freefall's local API. Returns its JSON, or {"ok": False, "code": "down"}."""
+    env = {}
+    with open(FREEFALL_ENV) as f:
+        for line in f:
+            k, _, v = line.strip().partition("=")
+            env[k] = v
+    req = urllib.request.Request(f"http://127.0.0.1:{env.get('FREEFALL_GUI_PORT') or 8790}/api/{name}",
+                                 data=None if body is None else json.dumps(body).encode(),
+                                 headers={"X-Token": env.get("FREEFALL_GUI_TOKEN", ""), "Content-Type": "application/json"})
+    try:
+        with _FREEFALL_HTTP.open(req, timeout=timeout) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        try:
+            return {"ok": False, "code": "refused", "error": json.loads(e.read())["error"]}
+        except (ValueError, KeyError, TypeError):
+            return {"ok": False, "code": "refused", "error": f"Freefall answered with HTTP {e.code}"}
+    except (OSError, ValueError) as e:
+        return {"ok": False, "code": "down", "error": f"Freefall isn't answering ({type(e).__name__})"}
+
+def _screen_locked():
+    try:
+        r = subprocess.run(["busctl", "--user", "call", "org.freedesktop.ScreenSaver", "/ScreenSaver",
+                            "org.freedesktop.ScreenSaver", "GetActive"], capture_output=True, text=True, timeout=5)
+        return r.stdout.strip() == "b true"
+    except Exception:
+        return False
+
+def _freefall_blocked():
+    """Why nothing may be started now, or None."""
+    if not os.path.exists(FREEFALL_ENV):
+        return {"ok": False, "code": "not_installed", "error": "Freefall isn't installed for this user"}
+    if os.path.exists(GUI_STOP_FLAG):
+        return {"ok": False, "code": "kill_switch", "error": "kill switch engaged"}
+    if _screen_locked():
+        return {"ok": False, "code": "locked", "error": "the screen is locked"}
+    return None
+
+@app.post("/freefall/start")
+def freefall_start():
+    """Make sure Freefall runs, and say whether it had to be started."""
+    if why := _freefall_blocked():
+        return jsonify(why)
+    r, started = _freefall_call("status", timeout=5), False
+    if r.get("code") == "down":
+        started = True
+        _log_activity("FREEFALL starting it")
+        p = subprocess.run(["systemctl", "--user", "start", *FREEFALL_UNITS], capture_output=True, text=True, timeout=30)
+        if p.returncode != 0:
+            return jsonify({"ok": False, "code": "start_failed", "error": (p.stderr or "systemctl failed").strip()[-300:]})
+        for _ in range(40):
+            r = _freefall_call("status", timeout=5)
+            if r.get("code") != "down":
+                break
+            time.sleep(0.5)
+    return jsonify({**r, "started": started})
+
+@app.route("/freefall/api/<name>", methods=["GET", "POST"])
+def freefall_api(name):
+    if name not in ("status", "task", "stop", "confirm") or (name == "status") != (request.method == "GET"):
+        return jsonify({"ok": False, "code": "refused", "error": "not available"}), 404
+    if name == "task" and (why := _freefall_blocked()):
+        return jsonify(why)
+    if not os.path.exists(FREEFALL_ENV):
+        return jsonify({"ok": False, "code": "not_installed", "error": "Freefall isn't installed for this user"})
+    body = None if name == "status" else (request.get_json(force=True, silent=True) or {})
+    if name == "task":
+        _log_activity(f"FREEFALL task: {str(body.get('text', ''))[:200]}")
+    return jsonify(_freefall_call(name, body))
 
 if __name__ == "__main__":
     print(f"[jarvis_pc_agent] {HOSTNAME} listening on {AGENT_BIND}:{AGENT_PORT}")

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>io.github.jarvis.wake</string>
+  <key>ProgramArguments</key><array><string>@DIR@/voice/.venv-wake/bin/python</string><string>-u</string><string>desk/wake.py</string></array>
+  <key>WorkingDirectory</key><string>@DIR@/voice</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>5</integer>
+  <key>StandardOutPath</key><string>@HOME@/Library/Logs/jarvis-wake.log</string>
+  <key>StandardErrorPath</key><string>@HOME@/Library/Logs/jarvis-wake.log</string>
+</dict></plist>

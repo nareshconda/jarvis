@@ -1,0 +1,29 @@
+#!/bin/sh
+# Starts Jarvis, keeps a log, and says so when it doesn't work instead of doing nothing.
+here="$(dirname "$(readlink -f "$0")")"
+dir="${XDG_CACHE_HOME:-$HOME/.cache}/jarvis-desk"; log="$dir/log.txt"
+mkdir -p "$dir"
+[ "$(stat -c %s "$log" 2>/dev/null || echo 0)" -gt 400000 ] && mv "$log" "$log.old"
+child=""; asked=""
+trap 'asked=1; [ -n "$child" ] && kill -TERM "$child" 2>/dev/null' TERM INT HUP
+run() {
+    if [ -t 2 ]; then "$here/app/jarvis-desk" "$@" & else "$here/app/jarvis-desk" "$@" >>"$log" 2>&1 & fi
+    child=$!; wait "$child"; c=$?
+    [ -n "$asked" ] && { wait "$child"; exit 0; }            # told to stop: not a crash
+    return $c
+}
+began=$(date +%s); run "$@"; code=$?
+case "${1:-}" in --quit|--version|--help) exit $code;; esac
+[ $code -eq 0 ] || [ $code -eq 2 ] || [ $code -eq 143 ] || [ $code -eq 130 ] && exit $code
+if [ $(($(date +%s) - began)) -lt 40 ]; then
+    echo "It stopped with code $code. Trying once more without the graphics card." >>"$log"
+    JARVIS_DESK_SAFE=1; export JARVIS_DESK_SAFE; began=$(date +%s); run "$@"; code=$?
+    [ $code -eq 0 ] || [ $code -eq 143 ] && exit $code
+fi
+[ $(($(date +%s) - began)) -lt 40 ] || exit $code
+words="Jarvis couldn't start (code $code). What went wrong is in:
+$log
+
+$(tail -n 6 "$log" 2>/dev/null | cut -c1-200)"
+if command -v kdialog >/dev/null 2>&1; then kdialog --title Jarvis --error "$words"; elif command -v notify-send >/dev/null 2>&1; then notify-send Jarvis "$words"; else echo "$words" >&2; fi
+exit $code

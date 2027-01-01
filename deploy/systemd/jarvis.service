@@ -1,0 +1,17 @@
+# Jarvis without Docker, as a service of your own user on Linux.
+#   python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+#   mkdir -p ~/.config/systemd/user
+#   sed "s#@DIR@#$PWD#g" deploy/systemd/jarvis.service > ~/.config/systemd/user/jarvis.service
+#   systemctl --user enable --now jarvis && loginctl enable-linger "$USER"
+[Unit]
+Description=Jarvis
+After=network-online.target
+
+[Service]
+WorkingDirectory=@DIR@
+ExecStart=@DIR@/.venv/bin/python -u server/jarvis_server.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

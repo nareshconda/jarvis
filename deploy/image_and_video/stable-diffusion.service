@@ -1,0 +1,15 @@
+[Unit]
+Description=Stable Diffusion WebUI API Service for Jarvis
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/stable-diffusion-webui
+ExecStart=%h/stable-diffusion-webui/webui.sh
+Restart=always
+RestartSec=10
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=default.target

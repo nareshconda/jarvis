@@ -1,0 +1,15 @@
+# The voice program on Linux. See docs/VOICE.md.
+#   sed "s#@DIR@#$PWD#g" deploy/systemd/jarvis-voice.service > ~/.config/systemd/user/jarvis-voice.service
+#   systemctl --user enable --now jarvis-voice && loginctl enable-linger "$USER"
+[Unit]
+Description=Jarvis voice
+After=network-online.target
+
+[Service]
+WorkingDirectory=@DIR@/voice
+ExecStart=@DIR@/voice/.venv/bin/python -u server.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
