@@ -40,9 +40,9 @@ voice window, give your desktop's shortcut settings the command of Jarvis Voice.
 Nobody has paid for a certificate, so Windows warns about an unknown publisher: **More info**, **Run anyway**.
 Ctrl+Alt+J opens the small voice window.
 
-## macOS (beta)
+## macOS
 
 Drag Jarvis to Applications and open it. macOS refuses the first time, because Apple hasn't checked it. Then go to System
 Settings, Privacy & Security, and choose **Open Anyway**.
 
-Tell us how the beta apps do on your computer: [open an issue](https://github.com/nareshconda/jarvis/issues).
+Tell us how the apps do on your computer: [open an issue](https://github.com/nareshconda/jarvis/issues).

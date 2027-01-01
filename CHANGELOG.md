@@ -7,7 +7,7 @@ The first version meant for everybody's home rather than one.
 **New**
 
 - Android app: digital assistant, home screen with your dashboard, widgets and folders, "Hey Jarvis", phone control with your say-so
-- Desktop app for Linux, with Windows and macOS as a beta
+- Desktop app for Linux and macOS, with Windows as a beta
 - Talking in real time: interrupt it, type to it, hand a conversation from one window to another
 - New pages for chat, voice, notes, home and kiosk, with a logo of its own
 - Your Home Assistant dashboard inside Jarvis

@@ -12,7 +12,7 @@ everything together. Your PCs and Mac run the models. You talk to it from a brow
 | [`server/`](server/) | Jarvis itself and its web pages: chat, voice, notes, home, kiosk |
 | [`voice/`](voice/) | Talking hands-free. You can interrupt it, and it can interrupt you |
 | [`apps/android/`](apps/android/) | The Android app: voice assistant, home screen with a dashboard, "Hey Jarvis" |
-| [`apps/desktop/`](apps/desktop/) | The desktop app for Linux, and as a beta for Windows and macOS |
+| [`apps/desktop/`](apps/desktop/) | The desktop app for Linux and macOS, and as a beta for Windows |
 | [`pc_agent/`](pc_agent/) | The helper that lets Jarvis open programs and work on a Linux PC |
 | [`meetings/`](meetings/) | Turns a recording into who said what, decisions and tasks, on a Mac |
 | [`deploy/`](deploy/) | Starting it all with the computer: systemd, launchd, Kubernetes, image and video programs, a camera |
@@ -79,7 +79,7 @@ GitHub's free build machines do it in your own copy of this repository. More in 
 | Android 10 and newer | Used every day |
 | Linux, x86-64, desktops with XWayland such as KDE Plasma | Used every day |
 | Windows 10 and 11 | **Beta.** Built and partly tested by machine, not yet tried by a person |
-| macOS 15 and newer | **Beta.** The same |
+| macOS 15 and newer, Apple silicon | Tried by hand on a Mac |
 
 ## What stays at home
 
