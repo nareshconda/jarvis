@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+- Web search adds up to three pictures under an answer when seeing the thing helps: products, places, animals, food, people. Jarvis fetches them itself, so the page still loads nothing from elsewhere. `JARVIS_WEB_PICTURES=0` turns it off
+- A picture in an answer opens over the chat, with Download and Close. The back button closes it too
+
 ## 11.0.1
 
 - The Android and desktop apps now carry the project's own logo. The icon in 11.0.0 was not ours to share, so please use this version
