@@ -40,6 +40,7 @@ import phone_hands
 import hashlib, types
 import rig_apps
 import rig_hands
+import web_pictures
 # ==================================================================================================
 # Coding v2 (merged from coding_v2.py): model-agnostic helpers that make Jarvis a better coding
 # assistant. Everything here is pure (no network, no model calls) so the server stays in charge of
@@ -5095,6 +5096,11 @@ def maybe_web_search(text: str, force: bool = False, history: list = None, max_c
     block = format_search_for_context(text, results, effective_query=eff_q)
     sources = [{"title": r["title"], "href": r["href"]} for r in results if r.get("href")]
     return block, True, sources
+
+def _pictures_for(text: str, history: list = None):
+    """Starts looking for web pictures beside the web search, for the chat page. See web_pictures.py."""
+    return web_pictures.start(text, _contextualize_search_query(text, history=history), JARVIS_OUTPUT_DIR,
+                              _is_safe_public_http_url, OLLAMA_MAC_URL, MAC_VOICE_MODEL, MAC_VOICE_NUM_CTX)
 
 def sources_to_html(sources: list) -> str:
     """Build a small 'Sources' footer block for the chat bubble (http/https only)."""
@@ -13334,10 +13340,14 @@ def _run_llm_job(chat_id, base_url, llm_tier, llm_speed, is_code, context_window
     """Background generation: optionally run live web search (so the HTTP stream can
     immediately report 'searching' to the UI), upgrade fast->better on local PCs when
     grounded, stream Ollama into the job buffer, and persist the reply."""
-    ws_used, ws_sources, ws_block = False, [], ""
+    ws_used, ws_sources, ws_block, ws_pics = False, [], "", None
     if do_web_search:
         try:
+            if not is_code:
+                ws_pics = _pictures_for(text, turn_history)
             ws_block, ws_used, ws_sources = maybe_web_search(text, force=True, history=turn_history)
+            if ws_used and ws_pics:
+                ws_block += ws_pics.note()
         except Exception as e:
             print(Fore.YELLOW + f"[WebSearch/stream] failed: {e}")
         _llm_job_set(chat_id, status="running")
@@ -13381,7 +13391,7 @@ def _run_llm_job(chat_id, base_url, llm_tier, llm_speed, is_code, context_window
                                      on_progress=lambda t: _llm_job_append(chat_id, t)).strip()
     html_reply, spoken = reply_to_html_and_spoken(full)
     if ws_used and ws_sources:
-        html_reply += sources_to_html(ws_sources)
+        html_reply += (ws_pics.html() if ws_pics else "") + sources_to_html(ws_sources)
     try:
         add_message(chat_id, "user", text, html=None)
         # v2: history keeps the full markdown (code included); the UI renders `html` either way
@@ -13931,12 +13941,16 @@ def api_query():
     # Web search controlled by the UI toggle:
     #   online  -> search for substantive questions (including image/PDF price/spec lookups, skipping code uploads/math/follow-ups)
     #   offline -> never search; the model answers from its own knowledge
-    search_block, search_used, search_sources = "", False, []
+    search_block, search_used, search_sources, search_pics = "", False, [], None
     _audio_attached = any((f and is_audio_upload(f.filename or "", f.mimetype or "")) for f in files) if files else False
     if web_mode == "online" and text and not _audio_attached and \
             wants_online_search(text, has_files=has_files, has_code_file=_has_code_file):
-        search_block, search_used, search_sources = maybe_web_search(
-            text, force=True, history=[] if meetings.quoted(chat_id) else _q_turns)      # a meeting never goes into a web search
+        _search_turns = [] if meetings.quoted(chat_id) else _q_turns      # a meeting never goes into a web search
+        if not (_coding or has_files or wants_image_too(text)):
+            search_pics = _pictures_for(text, _search_turns)
+        search_block, search_used, search_sources = maybe_web_search(text, force=True, history=_search_turns)
+        if search_used and search_pics:
+            search_block += search_pics.note()
 
     image_parts = []
     doc_text_blobs = [f"[The user attached {n}, a HEIC photo that could not be opened. Say so.]" for n in _heic_failed]
@@ -14388,7 +14402,7 @@ def api_query():
         or reply.startswith("[Ollama error")
     ))
     if search_sources and not _is_total_outage:
-        html_reply += sources_to_html(search_sources)
+        html_reply += (search_pics.html() if search_pics else "") + sources_to_html(search_sources)
 
     _before_transcripts = len(html_reply)
     for _aname, _atext, _ainfo in audio_transcripts:

@@ -192,7 +192,7 @@ function dress(body) {
     const n = s.parentElement.querySelectorAll(".agent-thought-content > div").length;
     s.textContent = n === 1 ? "1 step taken" : `${n} steps taken`;
   }
-  for (const img of body.querySelectorAll("img")) { img.style.cursor = "zoom-in"; img.addEventListener("click", () => open(img.src, "_blank", "noopener")); }
+  for (const img of body.querySelectorAll("img")) { img.style.cursor = "zoom-in"; img.addEventListener("click", () => viewPicture({ name: img.alt || "Picture", url: img.src })); }
   return body;
 }
 
@@ -200,12 +200,16 @@ function dress(body) {
 const fileSize = (n) => (n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : n < 1073741824 ? `${(n / 1048576).toFixed(1)} MB` : `${(n / 1073741824).toFixed(1)} GB`);
 const uploadUrl = (id, down) => `${base}/api/uploads/${enc(id)}${down ? "?download=1" : ""}`;
 const fileChip = (f, note) => el("span", { class: note ? "gone" : null }, ico(isAudio(f) ? "audio" : "file", true), el("b", {}, f.name, note ? el("small", {}, note) : null));
-/* A picture over the chat, full size. A tap anywhere closes it. */
+/* A picture over the chat, full size: one you sent (by id) or one in a reply (by address). A tap anywhere or the back button closes it. */
 function viewPicture(f) {
-  const d = el("dialog", { class: "viewer", "aria-label": f.name }, el("img", { src: uploadUrl(f.id), alt: f.name }),
-    el("div", {}, el("a", { href: uploadUrl(f.id, true), download: "", class: "btn" }, "Download"), el("button", { type: "button", class: "btn" }, "Close")));
+  const ours = f.id || new URL(f.url, location.href).origin === location.origin;      // a browser won't download from another site
+  const d = el("dialog", { class: "viewer", "aria-label": f.name }, el("img", { src: f.url || uploadUrl(f.id), alt: f.name }),
+    el("div", {}, ours ? el("a", { href: f.url || uploadUrl(f.id, true), download: "", class: "btn" }, "Download") : null, el("button", { type: "button", class: "btn" }, "Close")));
+  const back = () => d.close();
   d.addEventListener("click", (e) => { if (!e.target.closest("a")) d.close(); });
-  d.addEventListener("close", () => d.remove());
+  d.addEventListener("close", () => { removeEventListener("popstate", back); if (history.state?.picture) history.back(); d.remove(); });
+  history.pushState({ picture: true }, "");
+  addEventListener("popstate", back);
   document.body.append(d);
   d.showModal();
 }
@@ -235,8 +239,8 @@ function mine(text, files) {
   const list = (files || []).map(sentFile);
   return el("div", { class: "msg mine" }, list.length ? el("div", { class: "sent-files" }, list) : null, text ? el("div", { class: "bubble" }, text) : null);
 }
-const readable = (body) => {                                // what you would read, without buttons, steps or sources
-  const skip = [...body.querySelectorAll(".code-bar, .sources, details")];
+const readable = (body) => {                                // what you would read, without buttons, steps, sources or web pictures
+  const skip = [...body.querySelectorAll(".code-bar, .sources, .webpics, details")];
   skip.forEach((n) => { n.hidden = true; });
   const t = body.innerText.trim();
   skip.forEach((n) => { n.hidden = false; });

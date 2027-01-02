@@ -92,7 +92,7 @@ GitHub's free build machines do it in your own copy of this repository. More in 
 ## What stays at home
 
 Models on your own machines, your chats, files, voice and screen pictures stay on your network. Something goes out only
-when it has to: to a cloud model you picked, for a web search or the weather, or to a service you connected. Pictures of your screen or phone are
+when it has to: to a cloud model you picked, for a web search and its pictures, for the weather, or to a service you connected. Pictures of your screen or phone are
 only shown to your own models, unless you change that setting yourself. See
 [SECURITY.md](SECURITY.md).
 
